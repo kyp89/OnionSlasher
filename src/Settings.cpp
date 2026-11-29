@@ -1,0 +1,177 @@
+#include "Settings.hpp"
+
+#include "Dummy.hpp"
+#include "Lang.hpp"
+#include "Player.hpp"
+
+#include <raylib.h>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+
+namespace {
+std::string Trim(const std::string& s)
+{
+    const size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return "";
+    const size_t b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
+// Parametry postaci - te same dla gracza i przeciwnika (osobne sekcje)
+void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const char*>>>& out, Player& p)
+{
+    auto add = [&](const char* k, float* v, const char* c) { out.push_back({k, {v, c}}); };
+    add("mnoznik_predkosci",     &p.speedMultiplier,  "mnoży prędkość chodu, boków i biegu");
+    add("predkosc_chodu",        &p.walkSpeed,        "m/s do przodu (przed mnożnikiem)");
+    add("predkosc_boki_tyl",     &p.strafeSpeed,      "m/s na boki i do tyłu (przed mnożnikiem)");
+    add("predkosc_biegu",        &p.runSpeed,         "m/s (przed mnożnikiem)");
+    add("spowolnienie_atak",     &p.attackMoveFactor, "mnożnik prędkości w trakcie ataku");
+    add("spowolnienie_blok",     &p.blockMoveFactor,  "mnożnik prędkości w trakcie bloku");
+    add("przyspieszenie",        &p.acceleration,     "jak szybko dochodzi do docelowej prędkości");
+    add("szybkosc_obrotu",       &p.turnSpeed,        "rad/s");
+    add("grawitacja",            &p.gravity,          "m/s^2");
+    add("sila_skoku",            &p.jumpVelocity,     "m/s (czas lotu dopasowany do animacji przy 6.5)");
+    add("unik_dystans",          &p.dodgeDistance,    "m");
+    add("unik_wysokosc",         &p.dodgeHop,         "m");
+    add("zycie",                 &p.maxHp,            "ile trafień wytrzymuje");
+    add("promien_trafienia",     &p.hitRadius,        "m, wielkość celu dla siekiery");
+    add("stamina_max",           &p.maxStamina,       "");
+    add("stamina_odnawianie",    &p.staminaRegen,     "na sekundę");
+    add("stamina_opoznienie",    &p.staminaRegenDelay,"s od ostatniego wysiłku do odnawiania");
+    add("koszt_ataku",           &p.attackCost,       "pierwszy cios");
+    add("koszt_combo",           &p.comboCost,        "drugi cios combo");
+    add("koszt_bloku_ciosu",     &p.blockHitCost,     "za każdy zablokowany cios");
+    add("koszt_trzymania_bloku", &p.blockHoldDrain,   "na sekundę");
+    add("koszt_uniku",           &p.dodgeCost,        "");
+    add("ogluszenie_trafienie",  &p.hitStun,          "s po zwykłym trafieniu (0 = brak)");
+    add("ogluszenie_przelamanie",&p.guardBreakStun,   "s po przełamaniu bloku");
+    add("bufor_ataku",           &p.attackBufferTime, "s: atak wciśnięty w ogłuszeniu wykona się po nim");
+    add("czas_podniesienia_bloku",&p.blockRaiseTime,  "s");
+    add("skala_siekiery",        &p.axeScale,         "powiększenie siekiery względem modelu");
+    add("parada_okno",           &p.parryWindow,      "s od wciśnięcia bloku, w których trafienie = parada");
+    add("parada_ogluszenie",     &p.parryStun,        "s ogłuszenia atakującego po sparowaniu");
+    add("parada_blokada",        &p.parryLockout,     "s po puszczeniu bloku, zanim kolejne wciśnięcie da paradę (anty-spam)");
+}
+} // namespace
+
+std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSettings& game)
+{
+    std::vector<Param> params;
+    std::vector<std::pair<const char*, std::pair<float*, const char*>>> tmp;
+
+    BindCharacter(tmp, player);
+    for (auto& t : tmp) params.push_back({"gracz", t.first, t.second.first, t.second.second});
+    tmp.clear();
+    BindCharacter(tmp, dummy.Body());
+    for (auto& t : tmp) params.push_back({"przeciwnik", t.first, t.second.first, t.second.second});
+
+    auto ai = [&](const char* k, float* v, const char* c) { params.push_back({"ai", k, v, c}); };
+    ai("dystans_walki",          &dummy.engageDistance,     "m: poniżej przestaje podchodzić");
+    ai("dystans_za_blisko",      &dummy.tooCloseDistance,   "m: poniżej cofa się");
+    ai("dystans_biegu",          &dummy.runDistance,        "m: powyżej biegnie");
+    ai("szansa_bloku",           &dummy.blockChanceMax,     "% przy pełnym skupieniu");
+    ai("szansa_uniku",           &dummy.dodgeChanceMax,     "% przy pełnym skupieniu");
+    ai("szansa_parady",          &dummy.parryChanceMax,     "% bloków, które są próbą parady (przy pełnym skupieniu, 0 = nigdy)");
+    ai("szansa_combo",           &dummy.comboChance,        "%");
+    ai("rezerwa_staminy",        &dummy.staminaReserve,     "nie atakuje, jeśli zostałoby mniej staminy niż koszt ataku + rezerwa");
+    ai("przerwa_ataku_min",      &dummy.attackCooldownMin,  "s");
+    ai("przerwa_ataku_max",      &dummy.attackCooldownMax,  "s");
+    ai("odrodzenie",             &dummy.respawnDelay,       "s po śmierci");
+    ai("reakcja_na_unik",        &dummy.dodgeReactionDelay, "s: po uniku gracza dopiero wtedy się obraca");
+    ai("skupienie_max",          &dummy.maxFocus,           "");
+    ai("skupienie_powtorzenie",  &dummy.focusLossRepeat,    "spadek, gdy gracz powtarza ten sam rodzaj ataku");
+    ai("skupienie_zmiana",       &dummy.focusLossVariety,   "spadek za zmianę rodzaju: x1, x2, x3... kolejne zmiany");
+    ai("skupienie_zmiana_max",   &dummy.focusLossVarietyMax,"największy spadek za jedną zmianę");
+    ai("skupienie_obrona_gracza",&dummy.focusLossDefended,  "spadek, gdy gracz zablokuje / uniknie ciosu");
+    ai("skupienie_parada_gracza",&dummy.focusLossParried,   "spadek, gdy gracz sparuje cios");
+    ai("skupienie_odnawianie",   &dummy.focusRegen,         "na sekundę");
+    ai("skupienie_opoznienie",   &dummy.focusRegenDelay,    "s spokoju przed odnawianiem");
+    ai("przelamanie_max",        &dummy.maxBlockBreak,      "szansa (0..1) przełamania bloku przy skupieniu 0");
+
+    auto g = [&](const char* k, float* v, const char* c) { params.push_back({"gra", k, v, c}); };
+    g("odstep_postaci",   &game.personalSpace,      "m: minimalna odległość między burakami");
+    g("zasieg_locka",     &game.lockRange,          "m");
+    g("odrodzenie_gracza",&game.playerRespawnDelay, "s po śmierci gracza");
+    g("parada_zatrzymanie",&game.parryHitStop,      "s zatrzymania akcji po paradzie (efekt)");
+    g("wygrana_leczenie", &game.winHeal,            "część maks. życia odzyskiwana po wygranym pojedynku (0.5 = 50%)");
+    g("wygrana_wzrost",   &game.winGrowth,          "wzrost maks. życia i staminy gracza po każdej wygranej (0.1 = 10%)");
+    return params;
+}
+
+bool Settings::LoadAndApply(const std::string& path, Player& player, Dummy& dummy, GameSettings& game)
+{
+    std::ifstream f(path);
+    lastPath_ = path;
+    lastFound_ = (bool)f;
+    lastApplied_ = 0;
+    lastUnknown_ = false;
+    if (!f) {
+        TraceLog(LOG_WARNING, "SETTINGS: brak pliku %s", path.c_str());
+        return false;
+    }
+    auto params = Bind(player, dummy, game);
+    std::string line, section;
+    int applied = 0, unknown = 0, lineNo = 0;
+    while (std::getline(f, line)) {
+        ++lineNo;
+        const size_t hash = line.find_first_of("#;");
+        if (hash != std::string::npos) line = line.substr(0, hash);
+        line = Trim(line);
+        if (line.empty()) continue;
+        if (line.front() == '[' && line.back() == ']') { section = Trim(line.substr(1, line.size() - 2)); continue; }
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = Trim(line.substr(0, eq));
+        std::string val = Trim(line.substr(eq + 1));
+        for (char& c : val) if (c == ',') c = '.';  // pozwól na przecinek dziesiętny
+        char* end = nullptr;
+        const float v = std::strtof(val.c_str(), &end);
+        if (end == val.c_str()) { TraceLog(LOG_WARNING, "SETTINGS: linia %d: zla wartosc '%s'", lineNo, val.c_str()); continue; }
+        bool found = false;
+        for (auto& p : params) {
+            if (p.section == section && key == p.key) { *p.value = v; found = true; ++applied; break; }
+        }
+        if (!found) { ++unknown; TraceLog(LOG_WARNING, "SETTINGS: nieznany klucz [%s] %s", section.c_str(), key.c_str()); }
+    }
+    lastApplied_ = applied;
+    lastUnknown_ = unknown > 0;
+    TraceLog(LOG_INFO, "SETTINGS: wczytano %d wartosci (nieznane: %d) z %s", applied, unknown, path.c_str());
+    return true;
+}
+
+std::string Settings::LastMessage() const
+{
+    if (!lastFound_) return TextFormat(Tr().settingsMissingFmt, lastPath_.c_str());
+    return TextFormat(Tr().settingsLoadedFmt, lastApplied_, lastUnknown_ ? Tr().settingsUnknown : "");
+}
+
+bool Settings::Write(const std::string& path, Player& player, Dummy& dummy, GameSettings& game)
+{
+    std::ofstream f(path);
+    if (!f) return false;
+    f << "# Ustawienia Onion Slasher - zmieniaj liczby i wciśnij F5 w grze, żeby je wczytać.\n"
+         "# Brakujące wpisy zostają przy wartościach z kodu. Komentarz zaczyna się od # albo ;\n";
+    const char* titles[][2] = {{"gracz", "Postać gracza"},
+                               {"przeciwnik", "Postać przeciwnika (manekina) - te same parametry co gracz"},
+                               {"ai", "Zachowanie przeciwnika i jego skupienie"},
+                               {"gra", "Ogólne"}};
+    auto params = Bind(player, dummy, game);
+    for (auto& t : titles) {
+        f << "\n# " << t[1] << "\n[" << t[0] << "]\n";
+        for (auto& p : params) {
+            if (p.section != t[0]) continue;
+            char num[32];
+            std::snprintf(num, sizeof(num), "%g", *p.value);
+            std::string line = std::string(p.key) + " = " + num;
+            if (p.comment && *p.comment) {
+                if (line.size() < 34) line.append(34 - line.size(), ' ');
+                line += "# ";
+                line += p.comment;
+            }
+            f << line << "\n";
+        }
+    }
+    return true;
+}

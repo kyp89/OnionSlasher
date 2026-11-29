@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Onion Slasher</title>
+    <style>
+        html, body {
+            margin: 0;
+            height: 100%;
+            overflow: hidden;
+            background: #161e16;
+        }
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* Stały rozmiar jak okno gry (1280 x 720) - na itch.io ustaw taki sam rozmiar osadzenia */
+        canvas {
+            display: block;
+            width: 1280px;
+            height: 720px;
+            outline: none;
+            background: #161e16;
+        }
+        #status {
+            position: absolute;
+            color: #ffc828;
+            font: 24px sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" tabindex="-1"></canvas>
+    <div id="status">Loading...</div>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const statusText = document.getElementById('status');
+
+        // Prawy przycisk to blok - bez menu kontekstowego przeglądarki
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        // Środkowy przycisk (lock) nie włącza autoprzewijania strony
+        canvas.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+
+        // Przeglądarka pozwala przechwycić mysz tylko w obsłudze kliknięcia/klawisza.
+        // Gra ustawia Module.wantsPointerLock (platform::LockCursor), a tu je realizujemy.
+        function requestLockIfWanted() {
+            if (Module.wantsPointerLock && document.pointerLockElement !== canvas) {
+                canvas.requestPointerLock();
+            }
+        }
+        canvas.addEventListener('mousedown', () => { canvas.focus(); requestLockIfWanted(); });
+        canvas.addEventListener('mouseup', requestLockIfWanted);
+        window.addEventListener('keyup', e => { if (e.key !== 'Escape') requestLockIfWanted(); });
+
+        // Spacja, strzałki, Tab itp. nie przewijają strony (itch.io osadza grę w iframe)
+        window.addEventListener('keydown', e => {
+            if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.key)) e.preventDefault();
+        });
+
+        var Module = {
+            canvas: canvas,
+            wantsPointerLock: false,
+            print: text => console.log(text),
+            printErr: text => console.error(text),
+            setStatus: text => {
+                statusText.textContent = text;
+                statusText.style.display = text ? 'block' : 'none';
+            },
+            totalDependencies: 0,
+            monitorRunDependencies: left => {
+                Module.totalDependencies = Math.max(Module.totalDependencies, left);
+                Module.setStatus(left ? 'Loading... (' + (Module.totalDependencies - left) + '/' + Module.totalDependencies + ')' : '');
+            },
+        };
+        window.onerror = () => Module.setStatus('Error - see the browser console (F12)');
+        canvas.addEventListener('webglcontextlost', e => {
+            alert('WebGL context lost. Please reload the page.');
+            e.preventDefault();
+        });
+    </script>
+    {{{ SCRIPT }}}
+</body>
+</html>

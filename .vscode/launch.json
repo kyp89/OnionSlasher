@@ -1,0 +1,49 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug app",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/OnionSlasher.exe",
+      "args": [],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "externalConsole": true,
+      "MIMode": "gdb",
+      "miDebuggerPath": "gdb",
+      "setupCommands": [
+        {
+          "description": "Enable pretty-printing for gdb",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+        }
+      ],
+      "preLaunchTask": "Build and Configure"
+    },
+    {
+      "name": "Release (Windows) - build, package ZIP and run",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dist/OnionSlasher-windows/OnionSlasher.exe",
+      "args": [],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}/dist/OnionSlasher-windows",
+      "environment": [],
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "gdb",
+      "preLaunchTask": "Release (Windows): Package ZIP"
+    },
+    {
+      "name": "Release (Web) - build, package ZIP and run in browser",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:6931/index.html",
+      "webRoot": "${workspaceFolder}/dist/OnionSlasher-web",
+      "preLaunchTask": "Release (Web): Serve",
+      "postDebugTask": "Release (Web): Stop server"
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build and Configure",
+            "dependsOn": [
+                "CMake Configure",
+                "CMake Build"
+            ],
+            "dependsOrder": "sequence",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "CMake Configure",
+            "type": "shell",
+            "command": "cmake",
+            "args": [
+                "-S",
+                ".",
+                "-B",
+                "build",
+                "-G",
+                "MinGW Makefiles",
+                "-DCMAKE_BUILD_TYPE=Debug",
+                "-DFETCHCONTENT_UPDATES_DISCONNECTED=ON"
+            ],
+            "problemMatcher": []
+        },
+        {
+            "label": "CMake Build",
+            "type": "shell",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "build",
+                "--config",
+                "Debug",
+                "-j",
+                "8"
+            ],
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Run",
+            "type": "shell",
+            "command": "${workspaceFolder}/build/OnionSlasher.exe",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "dependsOn": "Build and Configure",
+            "problemMatcher": []
+        },
+        {
+            "label": "Release (Windows): Configure",
+            "type": "shell",
+            "command": "cmake",
+            "args": [
+                "-S",
+                ".",
+                "-B",
+                "build-release",
+                "-G",
+                "MinGW Makefiles",
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DFETCHCONTENT_UPDATES_DISCONNECTED=ON"
+            ],
+            "problemMatcher": []
+        },
+        {
+            "label": "Release (Windows): Build",
+            "type": "shell",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "build-release",
+                "--config",
+                "Release",
+                "-j",
+                "8"
+            ],
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Release (Windows): Package ZIP",
+            "detail": "Konfiguracja, build Release i paczka dist/OnionSlasher-windows.zip (exe + assets + README)",
+            "type": "shell",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "build-release",
+                "--config",
+                "Release",
+                "--target",
+                "dist"
+            ],
+            "dependsOn": [
+                "Release (Windows): Configure",
+                "Release (Windows): Build"
+            ],
+            "dependsOrder": "sequence",
+            "problemMatcher": []
+        },
+        {
+            "label": "Release (Web): Configure",
+            "detail": "emcmake cmake w środowisku emsdk (scripts/emsdk.bat; ścieżka: zmienna EMSDK, domyślnie D:\\tools\\emsdk)",
+            "type": "process",
+            "command": "cmd.exe",
+            "args": [
+                "/d",
+                "/c",
+                "scripts\\emsdk.bat",
+                "emcmake",
+                "cmake",
+                "-S",
+                ".",
+                "-B",
+                "build-web",
+                "-G",
+                "Ninja",
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DFETCHCONTENT_UPDATES_DISCONNECTED=ON"
+            ],
+            "problemMatcher": []
+        },
+        {
+            "label": "Release (Web): Package ZIP",
+            "detail": "Build Release (WebAssembly) i paczka dist/OnionSlasher-web.zip (index.html + js/wasm/data) na itch.io",
+            "type": "process",
+            "command": "cmd.exe",
+            "args": [
+                "/d",
+                "/c",
+                "scripts\\emsdk.bat",
+                "cmake",
+                "--build",
+                "build-web",
+                "--target",
+                "dist",
+                "-j",
+                "8"
+            ],
+            "dependsOn": "Release (Web): Configure",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Release (Web): Serve",
+            "detail": "Lokalny serwer (emrun) z dist/OnionSlasher-web na http://localhost:6931 - przeglądarka nie uruchomi .wasm z file://",
+            "type": "process",
+            "command": "cmd.exe",
+            "args": [
+                "/d",
+                "/c",
+                "scripts\\emsdk.bat",
+                "emrun",
+                "--no_browser",
+                "--port",
+                "6931",
+                "dist\\OnionSlasher-web"
+            ],
+            "isBackground": true,
+            "dependsOn": "Release (Web): Package ZIP",
+            "problemMatcher": {
+                "owner": "emrun",
+                "pattern": {
+                    "regexp": "^__never_matches__$"
+                },
+                "background": {
+                    "activeBegins": "^Web server root directory",
+                    "activeEnds": "^Now listening at"
+                }
+            }
+        },
+        {
+            "label": "Release (Web): Stop server",
+            "type": "shell",
+            "command": "echo ${input:stopWebServer}",
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "stopWebServer",
+            "type": "command",
+            "command": "workbench.action.tasks.terminate",
+            "args": "Release (Web): Serve"
+        }
+    ]
+}

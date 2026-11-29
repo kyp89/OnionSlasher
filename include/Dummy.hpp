@@ -1,0 +1,91 @@
+#pragma once
+
+#include <raylib.h>
+#include <string>
+
+#include "Player.hpp"
+#include "ThirdPersonCamera.hpp"
+
+// Manekin z prostą sztuczną inteligencją.
+// Używa tej samej klasy postaci co gracz (siekiera, chód, combo, blok, unik),
+// tylko zamiast klawiatury steruje nim AI, generując InputState.
+//  - podchodzi do gracza, w zasięgu krąży na boki i co jakiś czas atakuje (czasem combo)
+//  - na nadchodzący cios czasem blokuje (strona automatycznie), czasem odskakuje
+//  - SKUPIENIE (0..100): im wyższe, tym częściej blokuje/odskakuje i tym trudniej przełamać mu blok.
+//    Spada, gdy gracz powtarza ten sam rodzaj ataku (trochę), zmienia rodzaje ataków (coraz mocniej)
+//    oraz gdy gracz skutecznie zablokuje lub uniknie jego ciosu. Odnawia się powoli w spokoju.
+//  - oszczędza staminę: nie atakuje, gdy zabrakłoby jej na blok
+//  - ginie po 10 trafieniach (maxHp), po chwili odradza się w punkcie startowym
+class Dummy {
+public:
+    // --- strojenie AI ---
+    float engageDistance = 2.0f;   // poniżej tej odległości przestaje podchodzić (zasięg siekiery ~1.3 m)
+    float tooCloseDistance = 1.7f; // poniżej - cofa się
+    float runDistance = 7.0f;      // powyżej - biegnie
+    float blockChanceMax = 75.0f;  // % szans na blok przy pełnym skupieniu
+    float dodgeChanceMax = 20.0f;  // % szans na unik przy pełnym skupieniu
+    float parryChanceMax = 25.0f;  // % szans, że zamiast zwykłego bloku spróbuje parady (przy pełnym skupieniu)
+    float staminaReserve = 15.0f;  // tyle staminy AI zostawia sobie na bloki
+
+    // --- skupienie ---
+    float maxFocus = 50.0f;
+    float focusLossRepeat = 3.0f;     // ten sam rodzaj ataku co poprzednio
+    float focusLossVariety = 6.0f;    // zmiana rodzaju: 6, 12, 18... (rośnie z każdą kolejną zmianą)
+    float focusLossVarietyMax = 24.0f;
+    float focusLossDefended = 10.0f;  // gracz zablokował / uniknął ciosu manekina
+    float focusLossParried = 18.0f;   // gracz sparował cios manekina
+    float focusRegen = 5.0f;          // /s
+    float focusRegenDelay = 2.0f;     // s spokoju przed odnawianiem
+    float maxBlockBreak = 0.6f;       // szansa przełamania bloku przy skupieniu 0
+    float comboChance = 60.0f;     // % szans na drugi cios combo
+    float attackCooldownMin = 1.2f, attackCooldownMax = 2.6f;
+    float respawnDelay = 4.0f;     // s po śmierci
+    float dodgeReactionDelay = 0.5f;  // s: po uniku gracza manekin dopiero po tym czasie obraca się za nim
+
+    bool Load(const std::string& characterGlb, const std::string& axeGlb, Shader shader, Vector3 spawn, float yaw);
+    void Unload();
+
+    void Update(const Player& target, float dt);
+    void Draw() const { body_.Draw(); }
+    void DrawLabels(const Camera3D& cam) const;
+
+    // --- skupienie (wywołuje logika walki) ---
+    float OnPlayerAttack(int family);   // gracz wyprowadził cios w pobliżu; zwraca spadek
+    float OnPlayerDefended();           // gracz zablokował / uniknął ciosu manekina; zwraca spadek
+    float OnPlayerParried();            // gracz sparował cios manekina; zwraca spadek
+    float Focus() const { return focus_; }
+    float BlockBreakChance() const { return maxBlockBreak * (1.0f - focus_ / maxFocus); }
+
+    // Po zmianie ustawień (plik ustawienia.ini). reset = pełne wartości (start gry)
+    void OnSettingsChanged(bool reset);
+
+    Player& Body() { return body_; }
+    const Player& Body() const { return body_; }
+    int Kills() const { return deaths_; }
+
+private:
+    Player body_;
+    ThirdPersonCamera view_;  // "kamera" AI: patrzy na gracza, względem niej liczony jest ruch
+    Vector3 spawn_{0, 0, 0};
+    float spawnYaw_ = 0.0f;
+    int deaths_ = 0;
+
+    float attackCooldown_ = 1.5f;
+    float comboTimer_ = -1.0f;     // >0: odliczanie do drugiego kliknięcia combo
+    float strafeTimer_ = 0.0f;
+    float strafeDir_ = 1.0f;
+    int decidedSwing_ = -1;        // dla którego ciosu gracza podjęto już decyzję obronną
+    bool holdBlock_ = false;
+    bool parryPlan_ = false;       // blok wciśnie dopiero tuż przed uderzeniem (parada)
+    bool pendingDodge_ = false;
+    bool targetWasDodging_ = false;
+    float lookFreeze_ = 0.0f;      // >0: manekin nie odwraca się za graczem (zgubił go po uniku)
+
+    float focus_ = 50.0f;
+    float sinceFocusLoss_ = 10.0f;
+    int lastFamily_ = -1;
+    int varietyStreak_ = 0;
+    float LoseFocus(float amount);
+
+    static float Rand(float a, float b) { return a + (b - a) * (float)GetRandomValue(0, 10000) / 10000.0f; }
+};

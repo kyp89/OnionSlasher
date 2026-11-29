@@ -1,0 +1,40 @@
+# Katalogi buildu (CMake)
+build/
+build-*/
+out/
+
+# Paczki do dystrybucji (cmake --target dist)
+dist/
+
+# Plik z wybranym językiem (zapisywany przez grę obok exe)
+language.txt
+
+# Pliki CMake, gdyby ktoś skonfigurował projekt bezpośrednio w źródłach
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CMakeUserPresets.json
+compile_commands.json
+
+# Artefakty kompilacji
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+*.pdb
+*.ilk
+
+# IDE - z .vscode zostają tylko wspólne konfiguracje
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+.vs/
+*.user
+.idea/
+.cache/
+
+# System
+Thumbs.db
+desktop.ini
+.DS_Store
