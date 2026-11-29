@@ -1,5 +1,7 @@
 #include "GameInput.hpp"
 
+#include "Platform.hpp"
+
 #include <raymath.h>
 #include <cmath>
 
@@ -32,17 +34,20 @@ InputState GameInput::Poll(float dt, bool mouseCaptured)
     if (Vector2Length(in.move) > 1.0f) in.move = Vector2Normalize(in.move);
     in.run = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
     in.jump = IsKeyPressed(KEY_SPACE);
-    in.attack = mouseCaptured && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     in.dodge = IsKeyPressed(KEY_LEFT_CONTROL) || IsKeyPressed(KEY_C);
-    in.block = mouseCaptured && IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
-    in.lock = IsKeyDown(KEY_Q) || (mouseCaptured && IsMouseButtonDown(MOUSE_BUTTON_MIDDLE));
+    in.lock = IsKeyDown(KEY_Q);
 
-    // --- Mysz ---
-    const Vector2 md = GetMouseDelta();
-    in.look.x = -md.x * mouseSensitivity;   // ruch w prawo = obrót w prawo
-    in.look.y =  md.y * mouseSensitivity;   // ruch w dół = patrzenie w dół
-    in.zoom   = GetMouseWheelMove();
-    in.aimMouse = {md.x, -md.y};
+    // --- Mysz (tylko gdy przechwycona; pad działa zawsze) ---
+    const platform::MouseFrame mouse = platform::PollMouse();
+    if (mouseCaptured) {
+        in.attack = mouse.pressed[0];
+        in.block = mouse.down[1];
+        if (mouse.down[2]) in.lock = true;
+        in.look.x = -mouse.dx * mouseSensitivity;  // ruch w prawo = obrót w prawo
+        in.look.y =  mouse.dy * mouseSensitivity;  // ruch w dół = patrzenie w dół
+        in.aimMouse = {mouse.dx, -mouse.dy};
+    }
+    in.zoom = mouse.wheel;
 
     // --- Pad (PS5 DualSense / Xbox / inne) ---
     FindGamepad();
@@ -65,13 +70,14 @@ InputState GameInput::Poll(float dt, bool mouseCaptured)
         in.look.y +=  ry * stickLookSpeed * dt;
 
         // Sprint: R2 (wciśnięty mniej więcej do połowy) albo L3 (wciśnięcie lewej gałki)
-        if (r2 > 0.0f) in.run = true;
+        // R2/L2: na desktopie oś, w przeglądarce (Gamepad API) przycisk - sprawdzamy oba
+        if (r2 > 0.0f || IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_RIGHT_TRIGGER_2)) in.run = true;
         if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_THUMB)) in.run = true;
 
         // Blok: L1, Lock: L2 (trzymany), Unik: Kółko
         const float l2 = GetGamepadAxisMovement(gamepad_, GAMEPAD_AXIS_LEFT_TRIGGER);
         if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_TRIGGER_1)) in.block = true;
-        if (l2 > 0.0f) in.lock = true;
+        if (l2 > 0.0f || IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_TRIGGER_2)) in.lock = true;
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) in.dodge = true;
         if (rx * rx + ry * ry > 0.25f) { in.aimStick = {rx, -ry}; in.aimStickActive = true; }
 

@@ -57,7 +57,7 @@ const Strings ENGLISH = {
     "stamina",
     "Dummy focus: %d   (guard break chance: %d%%)",
     "Language: %s",
-    "Click to play",
+    "Click the game to control the camera with the mouse",
 
     "PARRY!",
     "BLOCKED!",
@@ -94,7 +94,7 @@ const Strings POLISH = {
     "stamina",
     "Skupienie manekina: %d   (szansa przelamania bloku: %d%%)",
     "Jezyk: %s",
-    "Kliknij, aby grac",
+    "Kliknij w gre, aby sterowac kamera mysza",
 
     "PARADA!",
     "BLOK!",

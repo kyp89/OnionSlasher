@@ -17,7 +17,7 @@ struct Strings {
     const char* stamina;
     const char* focusFmt;          // %d %d
     const char* languageToastFmt;  // %s
-    const char* clickToPlay;
+    const char* clickToPlay;       // przeglądarka: mysz nieprzechwycona
 
     // Napisy nad głowami
     const char* parry;

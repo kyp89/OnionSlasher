@@ -60,8 +60,28 @@
             if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.key)) e.preventDefault();
         });
 
+        // Mysz dla gry (czyta ją platform::PollMouse w C++). Zbierana tutaj, bo obsługa myszy w raylib 6.x
+        // w przeglądarce przy przechwyconym kursorze bywa zawodna. Bity przycisków: 1 lewy, 2 środkowy, 4 prawy.
+        const mouse = { dx: 0, dy: 0, wheel: 0, down: 0, pressed: 0 };
+        const locked = () => document.pointerLockElement === canvas;
+        document.addEventListener('mousemove', e => {
+            if (locked()) { mouse.dx += e.movementX; mouse.dy += e.movementY; }
+        });
+        canvas.addEventListener('mousedown', e => {
+            if (!locked()) return;  // kliknięcie, które dopiero przechwytuje mysz, nie jest atakiem
+            mouse.down |= 1 << e.button;
+            mouse.pressed |= 1 << e.button;
+        });
+        document.addEventListener('mouseup', e => { mouse.down &= ~(1 << e.button); });
+        document.addEventListener('pointerlockchange', () => { if (!locked()) mouse.down = 0; });
+        canvas.addEventListener('wheel', e => {
+            mouse.wheel += -Math.sign(e.deltaY);
+            e.preventDefault();
+        }, { passive: false });
+
         var Module = {
             canvas: canvas,
+            mouse: mouse,
             wantsPointerLock: false,
             print: text => console.log(text),
             printErr: text => console.error(text),

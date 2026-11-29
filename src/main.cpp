@@ -157,10 +157,11 @@ int main()
 
     while (platform::NextFrame()) {
         const float realDt = std::fmin(GetFrameTime(), 0.1f);  // po przerwie (np. karta w tle) bez skoku czasu
-        // Przeglądarka: mysz nieprzechwycona (start / Esc) -> gra stoi do kliknięcia
-        const bool paused = platform::CursorLockLost();
+        // Przeglądarka: mysz nieprzechwycona (start / Esc) -> mysz nie steruje grą do kliknięcia,
+        // ale gra NIE stoi: pad i klawiatura działają od razu
+        const bool mouseFree = platform::CursorLockLost();
         // Zatrzymanie po paradzie: gra stoi przez chwilę (kamera i wejście dalej działają)
-        float dt = paused ? 0.0f : realDt;
+        float dt = realDt;
         if (hitStop > 0.0f) { hitStop -= realDt; dt = 0.0f; }
         parryFlash = std::fmax(0.0f, parryFlash - realDt);
         languageToast = std::fmax(0.0f, languageToast - realDt);
@@ -169,7 +170,7 @@ int main()
         if (!platform::WEB && IsKeyPressed(KEY_TAB)) {
             if (platform::WantsCursorLock()) platform::UnlockCursor(); else platform::LockCursor();
         }
-        const bool cursorLocked = platform::WantsCursorLock() && !paused;
+        const bool cursorLocked = platform::WantsCursorLock() && !mouseFree;
 
         // L / Share (Select): zmiana języka
         const int langPad = input.ActiveGamepad();
@@ -191,8 +192,6 @@ int main()
         settingsMsgTime -= realDt;
 
         InputState in = input.Poll(realDt, cursorLocked);
-        if (paused) in = InputState{};
-        if (!cursorLocked) { in.look.x = in.look.y = 0.0f; }
 
         // Lock (trzymany L2 / Q / środkowy przycisk): tylko na żywego przeciwnika w zasięgu
         const Vector3 enemyPos = dummy.Body().Position();
@@ -294,9 +293,10 @@ int main()
             const char* msg = TextFormat(t.languageToastFmt, t.languageName);
             DrawText(msg, GetScreenWidth() / 2 - MeasureText(msg, 30) / 2, GetScreenHeight() / 3, 30, Fade(ACCENT_COLOR, std::fmin(1.0f, languageToast)));
         }
-        if (paused) {
-            DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, 0.5f));
-            DrawText(t.clickToPlay, GetScreenWidth() / 2 - MeasureText(t.clickToPlay, 40) / 2, GetScreenHeight() / 2 - 20, 40, ACCENT_COLOR);
+        if (mouseFree) {  // nieblokująca podpowiedź (przeglądarka)
+            const int w = MeasureText(t.clickToPlay, 22);
+            DrawRectangle(GetScreenWidth() / 2 - w / 2 - 12, GetScreenHeight() - 110, w + 24, 36, Fade(BLACK, 0.55f));
+            DrawText(t.clickToPlay, GetScreenWidth() / 2 - w / 2, GetScreenHeight() - 102, 22, ACCENT_COLOR);
         }
         if (!platform::WEB && settingsMsgTime > 0.0f) {
             const std::string msgStr = settings.LastMessage();

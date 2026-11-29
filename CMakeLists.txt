@@ -74,6 +74,7 @@ if(EMSCRIPTEN)
         -sASYNCIFY
         -sALLOW_MEMORY_GROWTH=1
         -sSTACK_SIZE=1048576
+        -sEXPORTED_RUNTIME_METHODS=HEAPF32 # Platform.cpp (mysz z przeglądarki) zapisuje do HEAPF32
         --preload-file ${CMAKE_SOURCE_DIR}/assets@/assets
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
     )

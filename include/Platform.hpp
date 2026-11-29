@@ -23,4 +23,14 @@ bool WantsCursorLock();
 // Na desktopie zawsze false.
 bool CursorLockLost();
 
+// Stan myszy w tej klatce. Windows: z raylib. Przeglądarka: prosto ze zdarzeń strony
+// (web/shell.html) - niezależnie od obsługi myszy w raylib, która przy przechwyconej myszy zawodzi.
+struct MouseFrame {
+    float dx = 0.0f, dy = 0.0f;  // ruch (piksele)
+    float wheel = 0.0f;          // >0 = od siebie
+    bool down[3] = {false, false, false};     // 0 lewy, 1 prawy, 2 środkowy
+    bool pressed[3] = {false, false, false};  // wciśnięty w tej klatce
+};
+MouseFrame PollMouse();
+
 } // namespace platform
