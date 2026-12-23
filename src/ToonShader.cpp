@@ -64,14 +64,20 @@ void main()
 }
 )";
 #else
+// Animację szkieletu liczy karta graficzna: raylib widzi atrybuty vertexBone* i sam wysyła macierze kości,
+// zamiast co klatkę przeliczać na procesorze wszystkie wierzchołki każdej postaci. Najwyżej 64 kości
+// (ToonShader::MAX_BONES). Przeglądarka nie ma tych atrybutów, więc tam zostaje liczenie na procesorze.
 const char* kVs = R"(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec3 vertexNormal;
+in vec4 vertexBoneIndices;
+in vec4 vertexBoneWeights;
 
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
+uniform mat4 boneMatrices[64];
 
 out vec2 fragTexCoord;
 out vec3 fragNormal;
@@ -79,10 +85,22 @@ out vec3 fragWorldPos;
 
 void main()
 {
+    vec4 pos = vec4(vertexPosition, 1.0);
+    vec4 nrm = vec4(vertexNormal, 0.0);
+    // Broń i teren nie mają kości: dostają wagi domyślne OpenGL (0,0,0,1). Postacie mają największą wagę w x.
+    if (vertexBoneWeights.x > 0.0) {
+        mat4 skin = vertexBoneWeights.x * boneMatrices[int(vertexBoneIndices.x)]
+                  + vertexBoneWeights.y * boneMatrices[int(vertexBoneIndices.y)]
+                  + vertexBoneWeights.z * boneMatrices[int(vertexBoneIndices.z)]
+                  + vertexBoneWeights.w * boneMatrices[int(vertexBoneIndices.w)];
+        pos = vec4((skin * pos).xyz, 1.0);
+        nrm = vec4((skin * nrm).xyz, 0.0);
+    }
+
     fragTexCoord = vertexTexCoord;
-    fragWorldPos = vec3(matModel * vec4(vertexPosition, 1.0));
-    fragNormal   = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
-    gl_Position  = mvp * vec4(vertexPosition, 1.0);
+    fragWorldPos = vec3(matModel * pos);
+    fragNormal   = normalize(vec3(matNormal * nrm));
+    gl_Position  = mvp * pos;
 }
 )";
 

@@ -56,9 +56,9 @@
         canvas.addEventListener('mouseup', requestLockIfWanted);
         window.addEventListener('keyup', e => { if (e.key !== 'Escape') requestLockIfWanted(); });
 
-        // Spacja, strzałki, Tab itp. nie przewijają strony (itch.io osadza grę w iframe)
+        // Spacja, strzałki, Tab itp. nie przewijają strony, a F1 nie otwiera pomocy przeglądarki (itch.io osadza grę w iframe)
         window.addEventListener('keydown', e => {
-            if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.key)) e.preventDefault();
+            if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'F1'].includes(e.key)) e.preventDefault();
         });
 
         // Mysz dla gry (czyta ją platform::PollMouse w C++). Zbierana tutaj, bo obsługa myszy w raylib 6.x

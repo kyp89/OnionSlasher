@@ -3,6 +3,7 @@
 #include "GameInput.hpp"
 #include "Lang.hpp"
 #include "Settings.hpp"
+#include "Ui.hpp"
 
 #include <raymath.h>
 #include <cmath>
@@ -66,7 +67,7 @@ float Dummy::LoseFocus(float amount)
     return before - focus_;
 }
 
-float Dummy::OnPlayerAttack(int family)
+float Dummy::OnPlayerAttack(int family, float strength)
 {
     if (family < 0 || !Body().IsAlive()) return 0.0f;
     float loss;
@@ -78,7 +79,7 @@ float Dummy::OnPlayerAttack(int family)
         loss = std::fmin(focusLossVariety * (float)varietyStreak_, focusLossVarietyMax);
     }
     lastFamily_ = family;
-    return LoseFocus(loss);
+    return LoseFocus(loss * strength);
 }
 
 float Dummy::OnPlayerParried()
@@ -93,7 +94,7 @@ float Dummy::OnPlayerDefended()
     return LoseFocus(focusLossDefended);
 }
 
-void Dummy::Update(const Player& target, float dt)
+void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
 {
     InputState in;
 
@@ -120,6 +121,7 @@ void Dummy::Update(const Player& target, float dt)
     targetWasDodging_ = target.IsDodging();
     lookFreeze_ = std::fmax(0.0f, lookFreeze_ - dt);
     if (dist > 0.001f && lookFreeze_ <= 0.0f) view_.yaw = std::atan2(to.x, to.z);  // "patrzy" na gracza
+    if (waypoint) view_.yaw = std::atan2(waypoint->x - me.x, waypoint->z - me.z);           // albo tam, którędy obchodzi ścianę
 
     if (!target.IsAlive()) {  // gracz leży - stój i czekaj
         holdBlock_ = false;
@@ -162,14 +164,14 @@ void Dummy::Update(const Player& target, float dt)
             strafeTimer_ = Rand(1.0f, 2.2f);
         }
 
-        if (dist > engageDistance) {
+        if (waypoint || dist > engageDistance) {
             in.move = {0.0f, 1.0f};
             in.run = dist > runDistance;
         } else if (dist < tooCloseDistance) {
             in.move = {0.0f, -1.0f};
         } else {
             in.move = {strafeDir_ * 0.8f, 0.0f};  // krąży wokół gracza
-            const bool enoughStamina = Body().Stamina() >= Body().attackCost + staminaReserve;
+            const bool enoughStamina = Body().Stamina() >= Body().attackCost + staminaReserve && Body().CanAfford(Body().attackCost);
             if (attackCooldown_ <= 0.0f && !Body().IsAttacking() && enoughStamina) {
                 in.attack = true;
                 attackCooldown_ = Rand(attackCooldownMin, attackCooldownMax);
@@ -178,22 +180,24 @@ void Dummy::Update(const Player& target, float dt)
         }
         if (comboTimer_ > 0.0f) {
             comboTimer_ -= dt;
-            if (comboTimer_ <= 0.0f) in.attack = true;  // drugie kliknięcie -> combo
+            if (comboTimer_ <= 0.0f && Body().CanAfford(Body().comboCost)) in.attack = true;  // drugie kliknięcie -> combo
         }
     }
 
     Body().Update(in, view_, dt);
 }
 
-void Dummy::DrawLabels(const Camera3D& cam, int defeated) const
+void Dummy::DrawLabels(const Camera3D& cam, int defeated, bool testInfo) const
 {
     const Vector3 p = Body().Position();
     const Vector3 head = {p.x, p.y + 2.3f, p.z};
     if (Vector3DotProduct(Vector3Subtract(head, cam.position), Vector3Subtract(cam.target, cam.position)) <= 0.0f) return;
 
-    const Vector2 s = GetWorldToScreen(head, cam);
-    const char* name = TextFormat(Tr().dummyLabelFmt, defeated);
-    DrawText(name, (int)s.x - MeasureText(name, 16) / 2, (int)s.y - 22, 16, RAYWHITE);
+    const Vector2 s = ui::WorldToScreen(head, cam);
+    if (testInfo) {
+        const char* name = TextFormat(Tr().dummyLabelFmt, defeated);
+        DrawText(name, (int)s.x - MeasureText(name, 16) / 2, (int)s.y - 22, 16, RAYWHITE);
+    }
 
     // paski: życie, stamina, skupienie
     const int w = 90, h = 7;
@@ -201,7 +205,7 @@ void Dummy::DrawLabels(const Camera3D& cam, int defeated) const
     const Color col[3] = {RED, Color{240, 200, 40, 255}, Color{60, 190, 255, 255}};
     for (int i = 0; i < 3; ++i) {
         const int y = (int)s.y + i * (h + 3);
-        DrawRectangle((int)s.x - w / 2 - 1, y - 1, w + 2, h + 2, BLACK);
+        DrawRectangle((int)s.x - w / 2 - 1, y - 1, w + 2, h + 2, i == 1 && Body().IsExhausted() ? MAROON : BLACK);
         DrawRectangle((int)s.x - w / 2, y, (int)(w * fr[i]), h, col[i]);
     }
 }

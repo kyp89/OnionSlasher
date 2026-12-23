@@ -17,6 +17,10 @@ public:
     void Init(Vector3 targetPos, float initialYaw);
     void Update(Vector3 targetPos, Vector2 lookDelta, float zoom, float dt);
 
+    // Po Update: przysuwa kamerę do postaci, gdy za plecami jest ściana (clear 0..1 = wolna część drogi).
+    // Przysuwa od razu, odsuwa płynnie
+    void PullIn(float clear, float dt);
+
     // Kierunki płaskie (XZ) do przeliczania sterowania względem kamery
     Vector3 Forward() const;
     Vector3 Right() const;
@@ -26,4 +30,5 @@ public:
 private:
     Camera3D cam_{};
     Vector3 smoothTarget_{0, 0, 0};
+    float pull_ = 1.0f;
 };

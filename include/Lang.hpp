@@ -15,9 +15,12 @@ struct Strings {
     const char* hpFmt;             // %.0f %.0f %d
     const char* defeatedRespawn;
     const char* stamina;
+    const char* exhausted;         // zamiast "stamina", gdy spadła do zera
     const char* focusFmt;          // %d %d
     const char* weaponFmt;         // %s
     const char* languageToastFmt;  // %s
+    const char* musicFmt;          // %s
+    const char* musicOff;
     const char* clickToPlay;       // przeglądarka: mysz nieprzechwycona
 
     // Napisy nad głowami
@@ -45,6 +48,21 @@ struct Strings {
     const char* chooseHero;
     const char* heroNames[2];      // kolejność jak w HeroRoster
     const char* heroPlaceholder;   // brak pliku modelu
+
+    // Menu ustawień
+    const char* settings;
+    const char* settingsButton;    // przycisk na ekranach przed startem
+    const char* resolution;
+    const char* screenMode;
+    const char* language;
+    const char* fullscreen;
+    const char* windowed;
+    const char* nativeMark;        // dopisek przy rozdzielczości monitora
+    const char* back;
+    const char* backToGame;
+    const char* quitGame;
+    const char* settingsHint;
+    const char* menuToast;         // na początku gry
 };
 
 const Strings& Tr();

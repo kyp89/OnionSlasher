@@ -11,6 +11,7 @@ public:
     void Load(Shader shader);
     void Unload();
     void Draw() const;
+    void DrawGround(float y = 0.0f) const;  // samo podłoże (pod mapą z Blendera, GameMap)
 
 private:
     struct Prop { Model* model; Vector3 pos; Vector3 scale; float yaw; Color tint; };

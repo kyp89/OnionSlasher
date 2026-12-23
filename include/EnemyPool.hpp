@@ -1,38 +1,45 @@
 #pragma once
 
-#include <array>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Dummy.hpp"
+#include "GameMap.hpp"
 
 // Pula przeciwników: kto jest teraz na arenie.
-//  - pierwsi przeciwnicy (soloCount) przychodzą pojedynczo
-//  - potem każda pula jest losowana: jeden przeciwnik albo dwóch naraz (duoChance)
-//  - następna pula pojawia się dopiero, gdy cała obecna jest pokonana (po respawnDelay z [ai])
-// Każde miejsce w puli to osobny Dummy, więc obaj mogą mieć ten sam wygląd.
+//  - jedna pula = jedna walka; następna zaczyna się dopiero, gdy cała obecna jest pokonana (po respawnDelay z [ai])
+//  - co fightsPerExtra walk dochodzi dodatkowy przeciwnik: walki 1-3 jeden, 4-6 dwóch, 7-9 trzech...
+//    aż do maxAtOnce
+//  - każdy wygląd (wariant) istnieje tylko raz, więc dwóch takich samych nigdy nie ma naraz. Przeciwników
+//    jest więc najwyżej tylu, ile wczytanych wyglądów
 class EnemyPool {
 public:
-    static constexpr int MAX = 2;
-
     bool Load(const std::vector<std::pair<std::string, const Weapon*>>& variants, Shader shader);
     void Unload();
 
-    // Ustawienia z pliku. soloCount: ilu pokonanych, zanim zacznie się losowanie; duoChance: % szans na dwóch
-    void SetRules(float soloCount, float duoChance) { soloCount_ = (int)soloCount; duoChance_ = duoChance; }
+    // Mapa z Blendera: miejsca pojawiania się (znaczniki WROG), ściany i omijanie przeszkód.
+    // Bez mapy (nullptr albo niewczytana) przeciwnicy stają na łuku wokół środka areny
+    void SetMap(const GameMap* map) { map_ = map; }
+    // Obecna walka od nowa, np. po zmianie mapy
+    void Restart(Vector3 playerPos) { lastTarget_ = playerPos; --fight_; NextPool(); }
+
+    // Ustawienia z pliku. fightsPerExtra: co ile walk dodatkowy przeciwnik (0 = zawsze jeden)
+    void SetRules(float fightsPerExtra, float maxAtOnce) { fightsPerExtra_ = (int)fightsPerExtra; maxAtOnce_ = (int)maxAtOnce; }
     void OnSettingsChanged(bool reset);
 
     void Update(const Player& target, float dt);
     void ResolveCollisions(Player& player, float personalSpace);
     void Draw() const;
-    void DrawLabels(const Camera3D& cam) const;
+    void DrawLabels(const Camera3D& cam, bool testInfo = true) const;
 
-    int Count() const { return count_; }                 // ilu przeciwników ma obecna pula (1 albo 2)
-    Dummy& operator[](int i) { return slots_[i]; }
-    const Dummy& operator[](int i) const { return slots_[i]; }
-    std::array<Dummy, MAX>& Slots() { return slots_; }   // także nieużywane miejsce (np. wczytanie ustawień)
+    int Count() const { return (int)active_.size(); }    // ilu przeciwników ma obecna pula
+    Dummy& operator[](int i) { return *active_[i]; }
+    const Dummy& operator[](int i) const { return *active_[i]; }
+    std::vector<std::unique_ptr<Dummy>>& All() { return all_; }  // także ci spoza obecnej puli (np. wczytanie ustawień)
     int Defeated() const { return defeated_; }           // pokonani od początku gry
+    int Fight() const { return fight_; }                 // numer obecnej walki, od 1
 
     // Cel locka: żywy przeciwnik w zasięgu, najbliżej kierunku patrzenia kamery. Raz wybrany cel
     // zostaje, dopóki żyje i jest w zasięgu. -1 = brak
@@ -43,14 +50,19 @@ public:
     int ThreatSide() const;
 
 private:
-    std::array<Dummy, MAX> slots_;
-    std::array<bool, MAX> counted_{};   // śmierć już policzona
-    int count_ = 1;
+    std::vector<std::unique_ptr<Dummy>> all_;   // po jednym na wygląd
+    std::vector<Dummy*> active_;                // obecna pula, wskaźniki do all_
+    std::vector<bool> counted_;                 // śmierć już policzona
     int defeated_ = 0;
-    int soloCount_ = 3;
-    float duoChance_ = 50.0f;
+    int fight_ = 0;
+    int fightsPerExtra_ = 3;
+    int maxAtOnce_ = 6;
+    const GameMap* map_ = nullptr;
+    Vector3 lastTarget_{0, 0, 0};               // gdzie był gracz: nowa pula pojawia się blisko niego
 
     // Pokonany leży jeszcze chwilę na arenie, potem znika i czeka na koniec puli
-    bool OnArena(int i) const { return slots_[i].Body().IsAlive() || slots_[i].Body().DeathTime() < slots_[i].respawnDelay; }
+    bool OnArena(int i) const { return active_[i]->Body().IsAlive() || active_[i]->Body().DeathTime() < active_[i]->respawnDelay; }
     void NextPool();
+    bool HasMap() const { return map_ && map_->IsLoaded(); }
+    std::vector<GameMap::Spot> SpawnSpots(int count) const;
 };

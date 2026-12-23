@@ -6,6 +6,8 @@
 // żeby burak wyglądał podobnie jak z Toon BSDF w Blenderze.
 class ToonShader {
 public:
+    static constexpr int MAX_BONES = 64;  // najwięcej kości jednej postaci (tablica boneMatrices w shaderze)
+
     bool Load();
     void Unload();
 

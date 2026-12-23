@@ -29,9 +29,14 @@ class ThirdPersonCamera;
 class Player {
 public:
     // --- strojenie ---
-    float speedMultiplier = 2.0f;   // <- STAŁA DO TESTÓW: mnoży prędkość chodu, boków i biegu
+    // Tempo: podstawa jest wspólna dla wszystkich postaci (ustawienia.ini), buffy są osobne dla każdej
+    // i można je zmieniać w trakcie gry (np. ulepszenia). F5 przywraca buffy gracza z pliku.
+    float baseMoveSpeed   = 2.0f;   // mnoży prędkość chodu, boków i biegu
+    float baseAttackSpeed = 1.0f;   // tempo ciosów, wypadu i kopnięcia, mnoży się z tempem broni
+    float moveSpeedBuff   = 1.0f;   // 1 = bez zmian, 1.25 = o 25% szybciej
+    float attackSpeedBuff = 1.0f;
     float modelScale  = 0.25f;  // model z Blendera ma ~7.8 j. wysokości -> ~2 m w grze
-    float walkSpeed   = 0.75f;  // m/s (przód), przed pomnożeniem przez speedMultiplier
+    float walkSpeed   = 0.75f;  // m/s (przód), przed pomnożeniem przez MoveSpeedScale()
     float strafeSpeed = 0.6f;   // m/s (boki / tył)
     float runSpeed    = 2.4f;   // m/s
     float attackMoveFactor = 0.5f;  // spowolnienie w trakcie ataku
@@ -57,8 +62,15 @@ public:
 
     // --- stamina ---
     float maxStamina   = 100.0f;
-    float staminaRegen = 28.0f;  // /s
-    float staminaRegenDelay = 0.8f;  // s po ostatnim zużyciu
+    float staminaRegen = 28.0f;  // /s w górnej 1/3 paska
+    float staminaRegenLow = 3.0f;    // mnożnik staminaRegen w dolnej 1/3 paska
+    float staminaRegenMid = 2.0f;    // mnożnik w środkowej 1/3
+    float staminaRegenDelay = 1.0f;  // s po ostatnim zużyciu
+    // Wycieńczenie: stamina spadła do zera. Trwa do startu odnawiania. Zwykłe ciosy są wtedy darmowe, ale słabe
+    float exhaustedDelay  = 2.0f;    // s do startu odnawiania (zamiast staminaRegenDelay)
+    float exhaustedDamage = 0.2f;    // mnożnik obrażeń
+    float exhaustedSpeed  = 0.5f;    // mnożnik tempa ciosu
+    float exhaustedFocus  = 0.5f;    // mnożnik skupienia odbieranego przeciwnikowi
     float attackCost   = 18.0f;  // pierwszy cios
     float comboCost    = 12.0f;  // drugi cios combo
     float blockHitCost = 15.0f;  // za każdy zablokowany cios
@@ -92,9 +104,18 @@ public:
     // Wypycha postać z okręgu (prosta kolizja z innymi postaciami)
     void ResolveCollision(Vector3 center, float radius);
     void Respawn(Vector3 position, float yaw);
+    // Poprawka położenia po kolizji z mapą (tylko x i z)
+    void SetGroundPosition(Vector3 p) { position_.x = p.x; position_.z = p.z; }
     // Po zmianie ustawień (plik ustawienia.ini). reset = pełne życie i stamina
     void OnSettingsChanged(bool reset);
     void Heal(float amount);
+    // Nagroda za wygraną: mnożniki maks. życia i staminy. Odnawianie rośnie razem z paskiem, więc trwa tyle samo
+    void Grow(float hpFactor, float staminaFactor)
+    {
+        maxHp *= hpFactor;
+        maxStamina *= staminaFactor;
+        staminaRegen *= staminaFactor;
+    }
 
     // Lock na przeciwniku: postać patrzy na cel, unik w bok idzie po okręgu wokół celu
     void SetLock(bool on, Vector3 target) { lockOn_ = on; lockTarget_ = target; }
@@ -121,6 +142,13 @@ public:
     // Rodzaj bieżącego ataku: 0 prosty (ukośne combo), 1 z lewej (płaskie w lewo), 2 z prawej, 3 wypad; -1 brak (też kopnięcie)
     int AttackFamily() const;
     float Stamina() const { return stamina_; }
+    // Czy starczy staminy na cały cios o tym koszcie (z mnożnikiem broni); AI nie bije na resztce
+    bool CanAfford(float attackCost) const { return stamina_ >= attackCost * WeaponStamina(); }
+    bool IsExhausted() const { return exhausted_; }
+    // 0..1: ile czekania na odnawianie staminy minęło w wycieńczeniu (HUD)
+    float ExhaustedProgress() const { return exhaustedDelay > 0.0f ? std::fmin(sinceSpend_ / exhaustedDelay, 1.0f) : 1.0f; }
+    // Mnożnik skupienia, które bieżący cios odbiera przeciwnikowi
+    float StrikeFocus() const { return attackWeak_ ? exhaustedFocus : 1.0f; }
     bool IsStunned() const { return stun_ > 0.0f; }
     bool IsAlive() const { return alive_; }
     float Hp() const { return hp_; }
@@ -222,7 +250,10 @@ private:
     float atkFadeIn_ = 1.0f;
     float attackPaid_ = 0.0f;       // stamina wydana na bieżący pierwszy cios
     float sinceAttackPress_ = 99.0f;
+    bool attackWeak_ = false;       // bieżący cios zaczęty w wycieńczeniu
+    bool comboWeak_ = false;        // to samo dla drugiego ciosu, który czeka w kolejce
     int swingId_ = 0;
+    Vector3 tip_{0, 0, 0}, tipPrev_{0, 0, 0};  // ostrze teraz i klatkę wcześniej
 
     // wypad i kopnięcie: całe ciało i własny ruch postaci
     bool kickWeak_ = false;         // kopnięcie bez staminy
@@ -255,7 +286,11 @@ private:
     // stamina
     float stamina_ = 100.0f;
     float sinceSpend_ = 10.0f;
+    bool exhausted_ = false;
     bool Spend(float cost);
+    float SpendOnAttack(float cost, bool& weak);
+    void Exhaust();
+    void UpdateStamina(float dt);
     float blockW_[4] = {0, 0, 0, 0};
 
     // bufory
@@ -272,7 +307,12 @@ private:
 
     float Seconds(A a) const;
     float MeasureStride(A a, float fallback) const;
-    float AttackSpeed() const { return weapon_ && !IsKicking() ? weapon_->speed : 1.0f; }  // kopnięcie nie zależy od broni
+    float MoveSpeedScale() const { return baseMoveSpeed * moveSpeedBuff; }
+    float AttackSpeed() const  // kopnięcie nie zależy od broni; dolna granica, żeby cios zawsze się skończył
+    {
+        return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * (weapon_ && !IsKicking() ? weapon_->speed : 1.0f) *
+               (attackWeak_ ? std::fmax(exhaustedSpeed, 0.1f) : 1.0f);
+    }
     float WeaponStamina() const { return weapon_ ? weapon_->stamina : 1.0f; }
     bool IsSpecial() const { return IsLunging() || IsKicking(); }
     void UpdateWeaponGrip();

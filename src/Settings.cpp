@@ -23,10 +23,9 @@ std::string Trim(const std::string& s)
 void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const char*>>>& out, Player& p)
 {
     auto add = [&](const char* k, float* v, const char* c) { out.push_back({k, {v, c}}); };
-    add("mnoznik_predkosci",     &p.speedMultiplier,  "mnoży prędkość chodu, boków i biegu");
-    add("predkosc_chodu",        &p.walkSpeed,        "m/s do przodu (przed mnożnikiem)");
-    add("predkosc_boki_tyl",     &p.strafeSpeed,      "m/s na boki i do tyłu (przed mnożnikiem)");
-    add("predkosc_biegu",        &p.runSpeed,         "m/s (przed mnożnikiem)");
+    add("predkosc_chodu",        &p.walkSpeed,        "m/s do przodu (razy baseMoveSpeed)");
+    add("predkosc_boki_tyl",     &p.strafeSpeed,      "m/s na boki i do tyłu (razy baseMoveSpeed)");
+    add("predkosc_biegu",        &p.runSpeed,         "m/s (razy baseMoveSpeed)");
     add("spowolnienie_atak",     &p.attackMoveFactor, "mnożnik prędkości w trakcie ataku");
     add("spowolnienie_blok",     &p.blockMoveFactor,  "mnożnik prędkości w trakcie bloku");
     add("przyspieszenie",        &p.acceleration,     "jak szybko dochodzi do docelowej prędkości");
@@ -46,8 +45,14 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
     add("zycie",                 &p.maxHp,            "ile trafień wytrzymuje");
     add("promien_trafienia",     &p.hitRadius,        "m, wielkość celu dla siekiery");
     add("stamina_max",           &p.maxStamina,       "");
-    add("stamina_odnawianie",    &p.staminaRegen,     "na sekundę");
+    add("stamina_odnawianie",    &p.staminaRegen,     "na sekundę, w górnej 1/3 paska");
+    add("stamina_tempo_dol",     &p.staminaRegenLow,  "mnożnik odnawiania w dolnej 1/3 paska");
+    add("stamina_tempo_srodek",  &p.staminaRegenMid,  "mnożnik odnawiania w środkowej 1/3 paska");
     add("stamina_opoznienie",    &p.staminaRegenDelay,"s od ostatniego wysiłku do odnawiania");
+    add("wycienczenie_czas",     &p.exhaustedDelay,   "s do odnawiania, gdy stamina spadła do zera");
+    add("wycienczenie_obrazenia",&p.exhaustedDamage,  "mnożnik obrażeń ciosów w wycieńczeniu (0.2 = 1/5)");
+    add("wycienczenie_tempo_ataku",&p.exhaustedSpeed, "mnożnik szybkości ciosów w wycieńczeniu (0.5 = 2x wolniej)");
+    add("wycienczenie_skupienie",&p.exhaustedFocus,   "mnożnik skupienia odbieranego przeciwnikowi w wycieńczeniu");
     add("koszt_ataku",           &p.attackCost,       "pierwszy cios");
     add("koszt_combo",           &p.comboCost,        "drugi cios combo");
     add("koszt_bloku_ciosu",     &p.blockHitCost,     "za każdy zablokowany cios");
@@ -73,12 +78,19 @@ void Settings::CopyCharacter(Player& from, Player& to)
     BindCharacter(a, from);
     BindCharacter(b, to);
     for (size_t i = 0; i < a.size() && i < b.size(); ++i) *b[i].second.first = *a[i].second.first;
+    to.baseMoveSpeed = from.baseMoveSpeed;
+    to.baseAttackSpeed = from.baseAttackSpeed;
 }
 
 std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSettings& game)
 {
     std::vector<Param> params;
     std::vector<std::pair<const char*, std::pair<float*, const char*>>> tmp;
+
+    params.push_back({"tempo", "baseMoveSpeed", &game.baseMoveSpeed, "ruch wszystkich postaci, mnoży predkosc_* z sekcji [gracz] i [przeciwnik]"});
+    params.push_back({"tempo", "baseAttackSpeed", &game.baseAttackSpeed, "ciosy wszystkich postaci (1 = normalne), razy szybkosc z bronie.ini"});
+    params.push_back({"tempo", "playerMoveSpeedBuff", &player.moveSpeedBuff, "tylko gracz: 1 = bez zmian, 1.25 = o 25% szybciej"});
+    params.push_back({"tempo", "playerAttackSpeedBuff", &player.attackSpeedBuff, "tylko gracz, też wypad i kopnięcie: 1 = bez zmian, 1.25 = o 25% szybciej"});
 
     BindCharacter(tmp, player);
     for (auto& t : tmp) params.push_back({"gracz", t.first, t.second.first, t.second.second});
@@ -115,9 +127,10 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     g("odrodzenie_gracza",&game.playerRespawnDelay, "s po śmierci gracza");
     g("parada_zatrzymanie",&game.parryHitStop,      "s zatrzymania akcji po paradzie (efekt)");
     g("wygrana_leczenie", &game.winHeal,            "część maks. życia odzyskiwana po wygranym pojedynku (0.5 = 50%)");
-    g("wygrana_wzrost",   &game.winGrowth,          "wzrost maks. życia i staminy gracza po każdej wygranej (0.1 = 10%)");
-    g("pojedynczy_na_start",&game.soloEnemies,   "tylu pierwszych przeciwników przychodzi pojedynczo, potem losowanie");
-    g("szansa_dwoch",     &game.duoChance,          "% szans, że nowa pula to dwóch przeciwników naraz (0 = nigdy, 100 = zawsze)");
+    g("wygrana_wzrost",   &game.winGrowth,          "wzrost maks. życia gracza po każdej wygranej (0.1 = 10%)");
+    g("wygrana_wzrost_staminy",&game.winStaminaGrowth,"to samo dla staminy (0 = pasek zawsze wart stamina_max)");
+    g("walki_na_dodatkowego",&game.fightsPerExtra,  "co tyle walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)");
+    g("max_przeciwnikow", &game.maxEnemies,         "najwyżej tylu naraz (i nie więcej niż różnych wyglądów)");
     return params;
 }
 
@@ -156,6 +169,10 @@ bool Settings::LoadAndApply(const std::string& path, Player& player, Dummy& dumm
         }
         if (!found) { ++unknown; TraceLog(LOG_WARNING, "SETTINGS: nieznany klucz [%s] %s", section.c_str(), key.c_str()); }
     }
+    for (Player* p : {&player, &dummy.Body()}) {
+        p->baseMoveSpeed = game.baseMoveSpeed;
+        p->baseAttackSpeed = game.baseAttackSpeed;
+    }
     lastApplied_ = applied;
     lastUnknown_ = unknown > 0;
     TraceLog(LOG_INFO, "SETTINGS: wczytano %d wartosci (nieznane: %d) z %s", applied, unknown, path.c_str());
@@ -174,7 +191,8 @@ bool Settings::Write(const std::string& path, Player& player, Dummy& dummy, Game
     if (!f) return false;
     f << "# Ustawienia Onion Slasher - zmieniaj liczby i wciśnij F5 w grze, żeby je wczytać.\n"
          "# Brakujące wpisy zostają przy wartościach z kodu. Komentarz zaczyna się od # albo ;\n";
-    const char* titles[][2] = {{"gracz", "Postać gracza"},
+    const char* titles[][2] = {{"tempo", "Tempo gry: podstawa dla wszystkich i buffy gracza"},
+                               {"gracz", "Postać gracza"},
                                {"przeciwnik", "Postać przeciwnika (manekina) - te same parametry co gracz"},
                                {"ai", "Zachowanie przeciwnika i jego skupienie"},
                                {"gra", "Ogólne"}};

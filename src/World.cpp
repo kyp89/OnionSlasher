@@ -54,9 +54,11 @@ void World::Unload()
     UnloadTexture(groundTex_);
 }
 
+void World::DrawGround(float y) const { DrawModel(ground_, {0.0f, y, 0.0f}, 1.0f, WHITE); }
+
 void World::Draw() const
 {
-    DrawModel(ground_, {0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
+    DrawGround();
     for (const Prop& p : props_) {
         DrawModelEx(*p.model, p.pos, {0.0f, 1.0f, 0.0f}, p.yaw, p.scale, p.tint);
     }

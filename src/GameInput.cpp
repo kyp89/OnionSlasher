@@ -91,12 +91,12 @@ InputState GameInput::Poll(float dt, bool mouseCaptured)
         if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_LEFT) ||
             IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) in.attackHeld = true;
 
-        // Następna broń: Trójkąt
-        if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_UP)) in.nextWeapon = true;
+        // Następna broń: krzyżak w górę
+        if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_UP)) in.nextWeapon = true;
 
-        // Zoom: krzyżak góra / dół
-        if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_UP))   in.zoom += 4.0f * dt;
-        if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_DOWN)) in.zoom -= 4.0f * dt;
+        // Zoom: krzyżak prawo (bliżej) / lewo (dalej)
+        if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) in.zoom += 4.0f * dt;
+        if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_LEFT))  in.zoom -= 4.0f * dt;
     }
 
     return in;

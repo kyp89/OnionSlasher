@@ -31,19 +31,24 @@ add_executable(OnionSlasher
     src/AnimPose.cpp
     src/Audio.cpp
     src/CharacterMenu.cpp
+    src/Display.cpp
     src/Dummy.cpp
     src/EnemyPool.cpp
     src/GameInput.cpp
+    src/GameMap.cpp
     src/GameSounds.cpp
     src/Lang.cpp
     src/LanguageMenu.cpp
     src/MenuUi.cpp
+    src/Music.cpp
     src/Platform.cpp
     src/Player.cpp
     src/Settings.cpp
+    src/SettingsMenu.cpp
     src/SpringBones.cpp
     src/ThirdPersonCamera.cpp
     src/ToonShader.cpp
+    src/Ui.cpp
     src/Weapons.cpp
     src/World.cpp
 )
@@ -74,7 +79,7 @@ if(MINGW)
 endif()
 
 # Przeglądarka (Emscripten): OnionSlasher.html + .js + .wasm + .data (spakowane assets)
-#  - ASYNCIFY: pętle while z main.cpp / LanguageMenu.cpp / CharacterMenu.cpp czekają na klatkę przeglądarki (platform::NextFrame)
+#  - ASYNCIFY: pętle while z main.cpp i ekranów menu czekają na klatkę przeglądarki (platform::NextFrame)
 #  - assets trafiają do wirtualnego systemu plików pod /assets
 if(EMSCRIPTEN)
     set(CMAKE_EXECUTABLE_SUFFIX ".html")

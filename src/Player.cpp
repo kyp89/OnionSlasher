@@ -2,6 +2,7 @@
 
 #include "GameInput.hpp"
 #include "ThirdPersonCamera.hpp"
+#include "ToonShader.hpp"
 
 #include <raymath.h>
 #include <algorithm>
@@ -60,6 +61,8 @@ bool Player::Load(const std::string& characterGlb, const Weapon* weapon, Shader 
 
     rawAnims_ = LoadModelAnimations(characterGlb.c_str(), &rawAnimCount_);
     if (!lib_.Build(model_, rawAnims_, rawAnimCount_)) return false;
+    if (lib_.BoneCount() > ToonShader::MAX_BONES)
+        TraceLog(LOG_ERROR, "PLAYER: %s ma %d kosci, shader obsluguje %d", characterGlb.c_str(), lib_.BoneCount(), ToonShader::MAX_BONES);
 
     for (int a = 0; a < Count; ++a) {
         anim_[a] = lib_.Find(kNames[a]);
@@ -200,7 +203,7 @@ float Player::Seconds(A a) const { return (lib_.Length(anim_[a]) - 1.0f) / kFps;
 
 float Player::MaxSpeedScale() const
 {
-    float s = speedMultiplier;
+    float s = MoveSpeedScale();
     if (attacking_) s *= attackMoveFactor;
     if (blocking_) s *= blockMoveFactor;
     return s;
@@ -276,7 +279,7 @@ void Player::UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam
         for (int i = 0; i < 4; ++i) dirW_[i] = w[i] / sum;
     }
 
-    const float walkTop = walkSpeed * speedMultiplier, runTop = runSpeed * speedMultiplier;
+    const float walkTop = walkSpeed * MoveSpeedScale(), runTop = runSpeed * MoveSpeedScale();
     moveW_ = (dodging_ || rollMove || IsSpecial()) ? 0.0f : Saturate(speed / 0.25f);
     runW_ = Saturate((speed - walkTop * 1.15f) / (runTop * 0.75f - walkTop * 1.15f));
 
@@ -471,6 +474,7 @@ void Player::StartAttack(const AttackInfo& info)
 void Player::StartSpecial(const AttackInfo& info, float yaw, float distance)
 {
     fromPose_ = basePose_;  // płynne wejście z dowolnej pozy (unik, blok, zamach)
+    attackWeak_ = false;    // wypad wymaga staminy, a kopnięcie ma własną słabszą wersję
     specialAnim_ = info.anim;
     specialYaw_ = yaw;
     specialDistance_ = distance;
@@ -520,7 +524,19 @@ bool Player::StrikeTouches(const Player& defender, float r) const
         return defender.TestHit(foot, r, /*ignoreDodge*/ true);
     }
     const Vector3 tip = AxeHeadWorld();
-    if (!IsLunging() || !weapon_) return defender.TestHit(tip, r, true);
+    if (!IsLunging() || !weapon_) {
+        // szybki cios przy małej liczbie klatek: ostrze nie może przeskoczyć celu między klatkami
+        if (!swingStarted_) {
+            const Vector3 pivot = {position_.x, position_.y + 1.2f, position_.z};  // ostrze idzie łukiem wokół barków
+            const Vector3 a = Vector3Subtract(tipPrev_, pivot), b = Vector3Subtract(tip, pivot);
+            for (float t : {0.25f, 0.5f, 0.75f}) {
+                const Vector3 dir = Vector3Normalize(Vector3Lerp(Vector3Normalize(a), Vector3Normalize(b), t));
+                const Vector3 p = Vector3Add(pivot, Vector3Scale(dir, Lerp(Vector3Length(a), Vector3Length(b), t)));
+                if (defender.TestHit(p, r, true)) return true;
+            }
+        }
+        return defender.TestHit(tip, r, true);
+    }
     // pchnięcie: ostrze może już być za przeciwnikiem, więc liczy się cała broń od dłoni
     const Vector3 hand = Vector3Transform({0.0f, 0.0f, 0.0f}, MatrixMultiply(weaponXf_, WorldMatrix()));
     for (float t : {1.0f, 0.75f, 0.5f, 0.25f, 0.0f})
@@ -533,7 +549,7 @@ float Player::StrikeDamage() const
     const float base = weapon_ ? weapon_->damage : 1.0f;
     if (IsLunging()) return base * lungeDamage;
     if (IsKicking()) return kickWeak_ ? 0.0f : base * kickDamage;
-    return base;
+    return attackWeak_ ? base * exhaustedDamage : base;
 }
 
 bool Player::AxeSwingActive() const
@@ -557,8 +573,8 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
     // trzymany blok + atak = kopnięcie (postacie bez tej animacji nie atakują z bloku)
     if (in.attack && blocking_ && grounded_ && anim_[Kick] >= 0) StartKick(cam);
     else if (in.attack && !jumping_ && !IsDodging() && !blocking_) {
-        if (!attacking_ && Spend(attackCost * WeaponStamina())) {
-            attackPaid_ = attackCost * WeaponStamina();
+        if (!attacking_) {
+            attackPaid_ = SpendOnAttack(attackCost * WeaponStamina(), attackWeak_);
             const Vector3 fwd = {std::sin(yaw_), 0.0f, std::cos(yaw_)};
             const Vector3 right = {-std::cos(yaw_), 0.0f, std::sin(yaw_)};
             const float fl = Vector3DotProduct(velocity_, fwd);
@@ -567,8 +583,9 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
             if (Speed() < 0.15f || std::fabs(fl) >= std::fabs(rl)) StartAttack(kStand1);
             else if (rl > 0.0f) StartAttack(kRight1);
             else                StartAttack(kLeft1);
-        } else if (attacking_ && atk_.next != Count && !comboQueued_) {
-            comboQueued_ = Spend(comboCost * WeaponStamina());  // combo tylko, jeśli starczy staminy
+        } else if (atk_.next != Count && !comboQueued_) {
+            SpendOnAttack(comboCost * WeaponStamina(), comboWeak_);
+            comboQueued_ = true;
         }
     }
 
@@ -595,6 +612,7 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
 
     if (comboQueued_ && atkTime_ >= atk_.cancelTime) {
         attackPaid_ = 0.0f;
+        attackWeak_ = comboWeak_;
         const A next = atk_.next;  // druga część startuje dokładnie z pozy końca pierwszej
         if (next == AtkStand2) StartAttack(kStand2);
         else if (next == AtkLeft2) StartAttack(kLeft2);
@@ -638,7 +656,44 @@ bool Player::Spend(float cost)
     if (stamina_ < cost) return false;
     stamina_ -= cost;
     sinceSpend_ = 0.0f;
+    if (stamina_ <= 0.001f) Exhaust();
     return true;
+}
+
+// Zwykły cios można zadać zawsze. Gdy staminy jest za mało, zabiera resztę i kończy się wycieńczeniem,
+// a dopiero następne ciosy są słabe. Zwraca, ile staminy naprawdę kosztował.
+float Player::SpendOnAttack(float cost, bool& weak)
+{
+    weak = exhausted_;
+    if (exhausted_) return 0.0f;  // darmowy i nie przedłuża wycieńczenia
+    const float paid = std::fmin(cost, stamina_);
+    if (!Spend(cost)) Exhaust();
+    return paid;
+}
+
+void Player::Exhaust()
+{
+    stamina_ = 0.0f;
+    sinceSpend_ = 0.0f;
+    exhausted_ = true;
+}
+
+// Odnawia się po chwili bez wysiłku, nie w trakcie ataku i bloku. Im niższa, tym szybciej.
+// Słaby cios nic nie kosztuje, więc niczego nie wstrzymuje: klikanie w tłumie nie przedłuża wycieńczenia
+void Player::UpdateStamina(float dt)
+{
+    sinceSpend_ += dt;
+    if (blocking_) {
+        if (exhausted_ || blockHoldDrain <= 0.0f) return;
+        stamina_ -= blockHoldDrain * dt;
+        if (stamina_ <= 0.0f) Exhaust();
+        return;
+    }
+    if ((attacking_ && !attackWeak_) || !alive_ || sinceSpend_ < (exhausted_ ? exhaustedDelay : staminaRegenDelay)) return;
+    exhausted_ = false;
+    const float level = maxStamina > 0.0f ? stamina_ / maxStamina : 1.0f;
+    const float boost = level < 1.0f / 3.0f ? staminaRegenLow : level < 2.0f / 3.0f ? staminaRegenMid : 1.0f;
+    stamina_ = std::fmin(maxStamina, stamina_ + staminaRegen * boost * dt);
 }
 
 int Player::AttackFamily() const
@@ -707,8 +762,7 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
         }
         // brak staminy albo pech -> blok przełamany: cios wchodzi + długie ogłuszenie
         guardBroken = true;
-        stamina_ = 0.0f;
-        sinceSpend_ = 0.0f;
+        if (!exhausted_) Exhaust();  // kolejne przełamania nie zaczynają odliczania od nowa
         blocking_ = false;
     }
 
@@ -770,7 +824,7 @@ void Player::OnAttackBlocked()
 void Player::OnSettingsChanged(bool reset)
 {
     UpdateWeaponGrip();  // skala broni mogła się zmienić
-    if (reset) { hp_ = maxHp; stamina_ = maxStamina; }
+    if (reset) { hp_ = maxHp; stamina_ = maxStamina; exhausted_ = false; }
     else { hp_ = std::fmin(hp_, maxHp); stamina_ = std::fmin(stamina_, maxStamina); }
 }
 
@@ -799,6 +853,7 @@ void Player::Respawn(Vector3 position, float yaw)
     yaw_ = yaw;
     hp_ = maxHp;
     stamina_ = maxStamina;
+    exhausted_ = false;
     alive_ = true;
     deathTime_ = 0.0f;
     appear_ = appearTime;
@@ -948,10 +1003,7 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     stun_ = std::fmax(0.0f, stun_ - dt);
     appear_ = std::fmax(0.0f, appear_ - dt);
 
-    // Stamina: odnawia się po chwili bez wysiłku (nie w trakcie ataku / bloku)
-    sinceSpend_ += dt;
-    if (blocking_) { stamina_ = std::fmax(0.0f, stamina_ - blockHoldDrain * dt); }
-    else if (!attacking_ && sinceSpend_ >= staminaRegenDelay) stamina_ = std::fmin(maxStamina, stamina_ + staminaRegen * dt);
+    UpdateStamina(dt);
 
     // Martwy / ogłuszony: ignoruj sterowanie
     InputState in = rawIn;
@@ -975,6 +1027,8 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     UpdateJump(in, dt);
     UpdateLocomotion(in, cam, dt);
     BuildPose(dt);
+    tipPrev_ = tip_;
+    tip_ = AxeHeadWorld();
 }
 
 Vector3 Player::AxeHeadWorld() const
@@ -989,6 +1043,7 @@ std::string Player::DebugState() const
     std::string s;
     if (!alive_) return "Martwy";
     if (stun_ > 0.0f) s = "Ogluszony ";
+    if (exhausted_) s += "Wycienczony ";
     if (rolling_) s += kNames[rollAnim_];
     else if (dodging_) s += kNames[dodgeAnim_];
     else if (jumping_) s += "Skok";

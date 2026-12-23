@@ -5,8 +5,11 @@
 #include "GameSounds.hpp"
 #include "Lang.hpp"
 #include "MenuUi.hpp"
+#include "Music.hpp"
 #include "Platform.hpp"
+#include "SettingsMenu.hpp"
 #include "ThirdPersonCamera.hpp"
+#include "Ui.hpp"
 
 #include <raylib.h>
 #include <raymath.h>
@@ -96,8 +99,8 @@ Camera3D MenuCamera()
 
 Rectangle FieldRect(int i, const Camera3D& cam)
 {
-    const Vector2 a = GetWorldToScreen({HeroX(i) - FIELD_WIDTH * 0.5f, FIELD_TOP, 0.0f}, cam);
-    const Vector2 b = GetWorldToScreen({HeroX(i) + FIELD_WIDTH * 0.5f, FIELD_BOTTOM, 0.0f}, cam);
+    const Vector2 a = ui::WorldToScreen({HeroX(i) - FIELD_WIDTH * 0.5f, FIELD_TOP, 0.0f}, cam);
+    const Vector2 b = ui::WorldToScreen({HeroX(i) + FIELD_WIDTH * 0.5f, FIELD_BOTTOM, 0.0f}, cam);
     return {a.x, a.y, b.x - a.x, b.y - a.y};
 }
 
@@ -151,6 +154,11 @@ int RunCharacterMenu(HeroRoster& roster, ToonShader& toon)
     int shown = selected;  // zmiana zaznaczenia = próbny zamach bronią
     while (chosen < 0 && platform::NextFrame()) {
         const float dt = std::fmin(GetFrameTime(), 0.1f);
+        music::Update(dt);
+        if (menu::SettingsRequested()) {
+            if (!RunSettingsMenu(false)) break;
+            continue;
+        }
         const Camera3D cam = MenuCamera();
         Rectangle fields[COUNT];
         for (int i = 0; i < COUNT; ++i) fields[i] = FieldRect(i, cam);
@@ -169,12 +177,15 @@ int RunCharacterMenu(HeroRoster& roster, ToonShader& toon)
         toon.SetView(cam.position);
         BeginDrawing();
         ClearBackground(menu::BACKGROUND);
+        ui::Begin();
         for (int i = 0; i < COUNT; ++i) DrawRectangleRec(fields[i], i == selected ? menu::SELECTED : menu::BUTTON);
+        ui::End();
 
         BeginMode3D(cam);
         for (int i = 0; i < COUNT; ++i) roster[i].Draw();
         EndMode3D();
 
+        ui::Begin();
         for (int i = 0; i < COUNT; ++i) {
             const Rectangle& r = fields[i];
             const bool sel = i == selected;
@@ -187,6 +198,8 @@ int RunCharacterMenu(HeroRoster& roster, ToonShader& toon)
         const int top = (int)fields[0].y, bottom = (int)(fields[0].y + fields[0].height);
         menu::DrawCentered(t.chooseHero, top - 56, 36, menu::ACCENT);
         menu::DrawCentered(t.menuHint, bottom + 24, 20, GRAY);
+        menu::DrawSettingsButton();
+        ui::End();
         EndDrawing();
     }
 

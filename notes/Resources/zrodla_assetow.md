@@ -167,11 +167,78 @@ Dopisuj tu każdy asset, który trafi do `assets`. Z tej tabeli powstaną napisy
 
 Wszystkie pliki leżą w `assets/dzwieki`. Licencję CC0 każdej paczki sprawdzono na jej stronie w dniu pobrania. Podawanie autorów nie jest wymagane, ale StarNinjas i Kenney o nie proszą, więc warto ich dopisać do napisów końcowych.
 
+### Muzyka
+
+Pliki leżą w `assets/muzyka`. Licencję każdego utworu sprawdzono na jego stronie w dniu pobrania. Utworów nie odsłuchano.
+
+| Plik w grze | Tytuł | Autor | Link | Licencja | Zmiany | Data pobrania |
+|---|---|---|---|---|---|---|
+| `boss_battle_7.ogg` | Boss Battle #7 (Metal) | nene | [strona](https://opengameart.org/content/boss-battle-7-metal) | CC0 | 3 powtórzenia pętli, wyrównano głośność, OGG | 23.12.2026 |
+| `boss_battle_8.ogg` | Boss Battle #8 Metal | nene | [strona](https://opengameart.org/content/boss-battle-8-metal) | CC0 | wstęp + 3 powtórzenia pętli, wyrównano głośność, OGG | 23.12.2026 |
+| `boss_battle_9.ogg` | Boss Battle #9 [Metal] | nene | [strona](https://opengameart.org/content/boss-battle-9-metal) | CC0 | wstęp + 3 powtórzenia pętli, wyrównano głośność, OGG | 23.12.2026 |
+| `heavy_battle_1.ogg` | Heavy Battle 1 | MintoDog | [strona](https://opengameart.org/content/heavy-battle-1) | CC0 | 2 powtórzenia pętli, wyrównano głośność, OGG | 23.12.2026 |
+| `unholy_surge.ogg` | Unholy Surge | vitalezzz | [strona](https://opengameart.org/content/unholy-surge) | CC0 | przycięto koniec, wyrównano głośność, OGG | 23.12.2026 |
+| `realm_of_torment.ogg` | Realm of Torment | vitalezzz | [strona](https://opengameart.org/content/realm-of-torment) | CC0 | przycięto koniec, wyrównano głośność, OGG | 23.12.2026 |
+| `the_recon_mission.ogg` | The Recon Mission | Zander Noriega | [strona](https://opengameart.org/content/the-recon-mission) | **CC BY 3.0** | przycięto koniec, wyrównano głośność, OGG | 23.12.2026 |
+| `dragged_through_hellfire.ogg` | Dragged Through Hellfire | Zander Noriega | [strona](https://opengameart.org/content/dragged-through-hellfire) | **CC BY 3.0** | przycięto koniec, wyrównano głośność, OGG | 23.12.2026 |
+
+**Do napisów końcowych (wymagane przez CC BY 3.0):**
+
+- "The Recon Mission" by Zander Noriega, https://opengameart.org/content/the-recon-mission, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (volume lowered, ending trimmed, converted to OGG)
+- "Dragged Through Hellfire" by Zander Noriega, https://opengameart.org/content/dragged-through-hellfire, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ (volume lowered, ending trimmed, converted to OGG)
+
+Autor prosi też, żeby w napisach z linkami podlinkować jego nazwisko do profilu na OpenGameArt albo Twittera. Te same podpisy są w `assets/muzyka/AUTORZY.txt`, który trafia do paczki z grą.
+
+Zapasowe, sprawdzone, ale nieużyte: [Curse of the Moon](https://opengameart.org/content/curse-of-the-moon) (vitalezzz, CC0), [Boss Battle 10](https://opengameart.org/content/boss-battle-10-metal) (nene, CC0), [Metal Song - Energetic](https://opengameart.org/content/metal-song-energetic) (The Real Monoton Artist, CC0), [Stonemason](https://opengameart.org/content/stonemason) i [Ironbound](https://opengameart.org/content/ironbound) (Zander Noriega, CC BY 3.0), [Good as NU](https://opengameart.org/content/good-as-nu) (GTDStudio / Palrom, CC BY 3.0), [Monolith](https://opengameart.org/content/heavy-metal-riffs-monolith) (Tri-Tachyon, CC BY 4.0).
+
 Wzór podpisu dla CC BY: `"Tytuł" – Autor, link, licencja CC BY 4.0 (przycięto)`
 
 ## Modele 3D
 
-Do uzupełnienia.
+### Tramwaj linii 38 z Bytomia (Konstal N) – materiały do modelowania
+
+Zebrane 23.12.2026. Na linii 38 (ul. Piekarska) jeździły dwa dwukierunkowe wagony Konstal N: **954** (1949) i **1118** (1951). Źródła: [Górnośląskie Tramwaje, typ N](http://old.wpk.katowice.pl/gt/tabor/typy/n.htm), [historia wagonu 954](http://old.wpk.katowice.pl/gt/ciekawostki/954.htm).
+
+**Rysunek (bok, przód, rzut podłogi z siedzeniami):** [n_sch.gif](https://old.wpk.katowice.pl/gt/img/n_sch.gif), 464 × 297 px, czyli ok. 3,4 cm na piksel. Nie ma rzutu dachu. Licencji nie znaleziono, więc plik nie jest skopiowany, tylko podlinkowany. Większej wersji nie udało się znaleźć.
+
+| Wymiar | Wartość | Źródło |
+|---|---|---|
+| Długość pudła (bez sprzęgów) | 10 400 mm | [transportszynowy.pl](https://www.transportszynowy.pl/Tramwaje/nwag) |
+| Długość ze sprzęgami | 11 450 mm | jw. |
+| Szerokość pudła | 2163 mm | jw. (inne strony: 2160–2173) |
+| Wysokość bez pantografu | 3310 mm | jw. ([tramwar.pl](https://tramwar.pl/twn.html) podaje 3145) |
+| Rozstaw osi | 3000 mm | jw. |
+| Średnica kół | 800 mm | jw. |
+| Szerokość toru | 1435 mm | jw. i rysunek |
+| Szerokość drzwi | 1503 mm | Górnośląskie Tramwaje |
+| Wysokość podłogi | 765 mm przy drzwiach / 945 mm w środku (przypisanie do miejsc to wniosek, źródło podaje same liczby) | [tramwar.pl](https://tramwar.pl/twn.html) |
+| Środkowa część między drzwiami | ok. 4,6 m | odczyt z rysunku |
+| Szerokość ścian czołowych | ok. 1,4–1,5 m (pudło zwęża się ku końcom) | odczyt z rysunku |
+
+**Wygląd w latach 90.** (przed modernizacją z lat 2001–2002, według historii wagonu 954):
+
+- malowanie kremowo-czerwone,
+- pantograf OTK-1, dwa reflektory „na szypułkach” zamiast jednego oryginalnego,
+- boczne okna z jedną szybą przedzieloną listewką, gumowa podłoga jak w 105N,
+- sprzęgi międzywagonowe na końcach.
+
+Po modernizacji doszły m.in. lampy zespolone, duży reflektor z lokomotywy Lxd2 i pełne szyby boczne, a sprzęgi zdjęto. Zdjęcia z 2006 i później pokazują już ten stan, więc te detale trzeba na modelu cofnąć. Zdjęcia z lat 90. na wolnej licencji nie znaleziono, a zdjęcie z 1999 r. ze strony o wagonie 954 już nie działa (404).
+
+**Zdjęcia na wolnych licencjach (Wikimedia Commons), niepobrane:**
+
+| Zdjęcie | Rok | Autor | Licencja | Do czego |
+|---|---|---|---|---|
+| [bok i przód, 954](https://commons.wikimedia.org/wiki/File:Bytom_tramwaj_38_side.jpg), [cały wagon](https://commons.wikimedia.org/wiki/File:Bytom_tramwaj_38_caly.jpg), [drugi koniec](https://commons.wikimedia.org/wiki/File:Bytom_tramwaj_38_back.jpg) | 2006 | Ludek | CC BY-SA 3.0 | najlepsze do bryły, drzwi i podwozia |
+| [wagon na Piekarskiej, zimą](https://commons.wikimedia.org/wiki/File:101_Silesian_Interurbans,_N_type_car,_Bytom.jpg) | przed VIII 2005 | Wilq | domena publiczna | bez okrągłej tablicy na dachu |
+| [1118 z przodu i z boku](https://commons.wikimedia.org/wiki/File:Tramwaje_slaskie_1118.png) | 2024 | Friedrice428 | CC BY 4.0 | widać pantograf i dach |
+| [1118 z przodu](https://commons.wikimedia.org/wiki/File:Tram_38_in_Bytom_3.jpg) | 2014 | Smiley.toerist | CC BY-SA 4.0 | przód |
+| [pulpit motorniczego](https://commons.wikimedia.org/wiki/File:Tram_38_in_Bytom_4.jpg), [wnętrze z ławkami](https://commons.wikimedia.org/wiki/File:Tram_38_in_Bytom_5.jpg) | 2014 | Smiley.toerist | CC BY-SA 4.0 | wnętrze po modernizacji |
+| [Piekarska z tramwajem, z prawej gmach poczty](https://commons.wikimedia.org/wiki/File:Bytom_Piekarska_2018.jpg) | 2018 | Adrian Tync | CC BY-SA 4.0 | otoczenie do mapy |
+| [torowisko na Piekarskiej przed przebudową](https://commons.wikimedia.org/wiki/File:Bytom_ul_Piekarska_-_Lipiec_2022_14.jpg) | 2022 | elot360 (Eryk Duński) | CC BY-SA 4.0 | tor w jezdni |
+
+Zdjęcia detali (siedzenie, lampa, kabina, napęd, mechanizm drzwi) są na [transportszynowy.pl](https://www.transportszynowy.pl/Tramwaje/nwag), licencji nie sprawdzano. Zdjęcia służą jako wzór. Użycie ich w grze (np. jako tekstury) wymaga podania autora, a przy CC BY-SA także tej samej licencji dla przeróbki.
+
+**Płatne:** [Modelik, tramwaj N z 1948 r., model kartonowy 1:87 z wnętrzem](https://www.papermodel.com/231410-polish-tramway-tram-typ-n-from-1948.html), 6,50 €, 23.12.2026 chwilowo niedostępny. Siatki części mogą zastąpić brakujące rzuty.
 
 ## Tekstury i materiały
 

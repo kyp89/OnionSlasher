@@ -8,14 +8,17 @@ class Dummy;
 
 // Ustawienia gry, które nie są w Player/Dummy
 struct GameSettings {
+    float baseMoveSpeed = 2.0f;      // wspólne dla gracza i przeciwników (mnożnik prędkości ruchu)
+    float baseAttackSpeed = 1.0f;    // wspólne dla gracza i przeciwników (tempo ciosów)
     float personalSpace = 1.6f;      // minimalna odległość między postaciami (m)
     float lockRange = 15.0f;         // maksymalna odległość locka (m)
     float playerRespawnDelay = 3.0f; // s po śmierci gracza
     float parryHitStop = 0.1f;       // s zatrzymania akcji po paradzie
     float winHeal = 0.5f;            // część maks. życia odzyskiwana po wygranym pojedynku
-    float winGrowth = 0.1f;          // o ile rośnie maks. życie i stamina po każdej wygranej (0.1 = 10%)
-    float soloEnemies = 3.0f;        // ilu pierwszych przeciwników przychodzi pojedynczo
-    float duoChance = 50.0f;         // % szans, że kolejna pula to dwóch przeciwników naraz
+    float winGrowth = 0.1f;          // o ile rośnie maks. życie po każdej wygranej (0.1 = 10%)
+    float winStaminaGrowth = 0.0f;   // to samo dla staminy; wygrane się mnożą, więc nawet 0.1 szybko robi z niej studnię bez dna
+    float fightsPerExtra = 3.0f;     // co ile walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)
+    float maxEnemies = 6.0f;         // najwyżej tylu naraz (i nie więcej niż różnych wyglądów)
 };
 
 // Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [gracz] [przeciwnik] [ai] [gra],

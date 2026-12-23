@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "Ui.hpp"
+
 // Napisy w świecie ("TRAFIONY!", "BLOK!") unoszące się i znikające
 class FloatingTexts {
 public:
@@ -27,7 +29,7 @@ public:
             const float k = it.t / kLife;
             const Vector3 p = {it.pos.x, it.pos.y + 0.8f * k, it.pos.z};
             if (Vector3DotProduct(Vector3Subtract(p, cam.position), look) <= 0.0f) continue;
-            const Vector2 s = GetWorldToScreen(p, cam);
+            const Vector2 s = ui::WorldToScreen(p, cam);
             const float a = 1.0f - k * k;
             const int x = (int)s.x - MeasureText(it.text.c_str(), it.size) / 2;
             DrawText(it.text.c_str(), x + 2, (int)s.y + 2, it.size, Fade(BLACK, a));

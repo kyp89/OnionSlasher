@@ -1,6 +1,6 @@
 # Onion Slasher
 
-Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). Gracz steruje cebulą, przeciwnikiem steruje AI – po pokonaniu spod ziemi wyłania się nowy, losowo: dynia, burak albo burak z cygarem. Pierwsi trzej przychodzą pojedynczo, potem gra losuje, czy pojawi się jeden, czy dwóch naraz. Następne losowanie jest dopiero po pokonaniu całej puli (`pojedynczy_na_start` i `szansa_dwoch` w ustawieniach).
+Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). Gracz steruje cebulą, przeciwnikiem steruje AI – po pokonaniu spod ziemi wyłania się nowy, losowo: dynia albo jeden z pięciu buraków. Co trzy walki dochodzi dodatkowy przeciwnik: walki 1–3 to jeden, 4–6 dwóch i tak dalej, najwyżej sześciu naraz. Dwóch takich samych nigdy nie ma na raz, a następna walka zaczyna się po pokonaniu wszystkich (`walki_na_dodatkowego` i `max_przeciwnikow` w ustawieniach).
 
 ## Modele
 
@@ -12,8 +12,13 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `dynia.glb` | przeciwnik (wariant): dynia z kijem |
 | `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
 | `burak_cygaro.glb` | przeciwnik (wariant): burak w okularach z cygarem, z siekierą |
+| `burak_zly.glb` | przeciwnik (wariant): zły burak bez koszulki, z łomem |
+| `burak_okularnik.glb` | przeciwnik (wariant): brzuchaty burak w kwadratowych okularach, z saperką |
+| `burak_zaspany.glb` | przeciwnik (wariant): zaspany burak z brzuchem, z mieczem |
 | `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka i ich ustawienia |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | dźwięki (wszystkie na licencji CC0), ich głośności i lista zdarzeń |
+| `muzyka/*.ogg` + `muzyka/muzyka.ini` | muzyka, jej głośność i listy utworów; autorzy w `muzyka/AUTORZY.txt` |
+| `mapy/mapy.ini` + `mapy/<nazwa>/` | mapy z Blendera: wybór mapy, układ i klocki |
 | `fizyka.ini` | fizyka bandany, włosów i innych luźnych elementów |
 | `burak.glb` | stary model buraka (na razie nieużywany) |
 
@@ -34,18 +39,46 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Blok (wciśnięty w porę = parada) | PPM (trzymany) | L1 (trzymany) |
 | Wypad: pchnięcie bronią z doskokiem | unik w przód + atak (do 0,2 s, w dowolnej kolejności) | tak samo |
 | Kopnięcie: odpycha przeciwnika | trzymany blok + atak | tak samo |
-| Zmiana broni (nie w trakcie ciosu) | E = następna, 1–5 = konkretna | Trójkąt / Y |
-| Lock na przeciwniku (przy dwóch: ten bliżej środka ekranu) | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
-| Zoom | kółko myszy | krzyżak góra / dół |
+| Zmiana broni (nie w trakcie ciosu) | E = następna, 1–5 = konkretna | krzyżak w górę |
+| Lock na przeciwniku (przy kilku: ten najbliżej środka ekranu) | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
+| Zoom | kółko myszy | krzyżak prawo / lewo |
 | Język | L | Share / Select |
 | Kursor myszy | TAB (Windows) | – |
-| Wczytaj ustawienia | F5 (Windows) | – |
+| Muzyka: następny utwór, włącz / wyłącz | N, M | – |
+| Wczytaj pliki .ini | F5 (Windows) | – |
+| Menu: ustawienia, sterowanie, wyjście z gry | Esc | Options / Start |
+| Informacje do testowania (pokaż / ukryj) | F1 | – |
 
-Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (strzałki, 1–2, mysz lub pad). Oba wybory są zapamiętywane.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (strzałki, 1–2, mysz lub pad). Oba wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+
+## Ekran i rozdzielczość
+
+Gra startuje na pełnym ekranie w rozdzielczości monitora, na którym działa. W menu (Esc) można zmienić rozdzielczość, przejść do okna i zmienić język. Zmiany działają od razu i są zapisywane w `display.txt` obok pliku .exe (skasowanie pliku przywraca ustawienia domyślne).
+
+- Pełny ekran nie przełącza trybu monitora. Niższa rozdzielczość dotyczy świata 3D, który jest rozciągany na cały ekran, bez wygładzania krawędzi (MSAA). Napisy i menu zostają ostre.
+- W oknie rozdzielczość to rozmiar okna.
+- Interfejs skaluje się z ekranem: w kodzie ma zawsze co najmniej 1280 × 720 jednostek (`src/Ui.cpp`). Napisy 2D rysuj między `ui::Begin()` i `ui::End()`, a rozmiar ekranu bierz z `ui::Width()` i `ui::Height()`.
+- Kod: `src/Display.cpp` (tryb i rozdzielczość), `src/SettingsMenu.cpp` (menu).
+
+F1 pokazuje informacje do testowania: sterowanie, pad, stan postaci i prędkość, skupienie przeciwnika, FPS i podpisy nad przeciwnikami. Na starcie są ukryte.
 
 ## Ustawienia
 
 Wszystkie liczby (prędkości, życie, stamina, skupienie, AI, parada…) są w [assets/ustawienia.ini](assets/ustawienia.ini). Zmień wartość i wciśnij **F5** w grze – bez kompilacji.
+
+### Tempo gry
+
+W sekcji `[tempo]`: `baseMoveSpeed` i `baseAttackSpeed` działają na wszystkie postacie, a `playerMoveSpeedBuff` i `playerAttackSpeedBuff` tylko na gracza (1.25 = o 25% szybciej). W kodzie buffy to `Player::moveSpeedBuff` i `Player::attackSpeedBuff`, można je zmieniać w trakcie gry. F5 przywraca wartości z pliku.
+
+### Stamina i wycieńczenie
+
+- Odnawianie rusza 1 s po ostatnim wysiłku. Dolna 1/3 paska odnawia się 3 razy szybciej, środkowa 2 razy szybciej, górna w tempie `stamina_odnawianie`.
+- Zwykły cios można zadać także wtedy, gdy staminy jest za mało: zabiera resztę i ma pełną siłę.
+- Stamina równa zero to wycieńczenie: pasek robi się czerwony i odlicza 2 s do startu odnawiania, który kończy wycieńczenie. Zwykłe ciosy są w tym czasie darmowe, ale zadają 1/5 obrażeń, trwają 2 razy dłużej i odbierają połowę skupienia. Nie ma uników, a blok pęka przy pierwszym ciosie. Kopnięcie działa jak zawsze bez staminy.
+- Pełny cios, kopnięcie i blok wstrzymują odnawianie, słabe ciosy nie. Kolejne przełamanie bloku nie zaczyna odliczania od nowa.
+- Wygrane nie powiększają staminy (`wygrana_wzrost_staminy = 0` w `[gra]`).
+
+Liczby: `stamina_*` i `wycienczenie_*`, osobno w `[gracz]` i `[przeciwnik]`.
 
 ### Wypad i kopnięcie
 
@@ -62,6 +95,23 @@ Lista jest w [assets/bronie/bronie.ini](assets/bronie/bronie.ini): obrażenia, s
 2. eksport do `assets/bronie/` (`blender_plugins/claude_workdir/tools/export_bronie.py`),
 3. nowa sekcja w `bronie.ini`. Kod gry zostaje bez zmian.
 
+### Mapy z Blendera
+
+Mapę układa się w Blenderze, a gra składa ją z klocków. Klocek (kamienica, latarnia, odcinek toru) to jeden plik `.glb`, wczytany raz i rysowany w wielu miejscach. Układ to lista w `assets/mapy/<nazwa>/uklad.mapa`. Która mapa jest w grze, mówi [assets/mapy/mapy.ini](assets/mapy/mapy.ini): `mapa = probna_ulica`, a puste `mapa =` to zielona arena. Działa też F5.
+
+Dodatek: `blender_plugins/claude_workdir/addons/claude_onionslasher_mapa.py`, panel N > OnionSlasher > Mapa.
+
+1. Nowy plik .blend i **Przygotuj plik mapy**: powstają kolekcje `MAPA` (to, co w grze) i `KLOCKI` (wzory). 1 jednostka = 1 m, postać ma ok. 2 m.
+2. Zaznacz obiekty i kliknij **Zrób klocek z zaznaczonych**. Kopie rozstawiaj przez Alt+D. Zwykły obiekt w `MAPA` też działa, a jego kopie to nadal jeden klocek.
+3. Kolizje: przycisk **Pudełko** albo **Walec** dla zaznaczonych. Niewidoczne ściany: **Ściana** (postacie i kamera) i **Granica** (tylko postacie). Ściana włożona do klocka działa w każdej jego kopii.
+4. Znaczniki **Start** i **Wróg** (najlepiej co najmniej 6). Nowi przeciwnicy pojawiają się na najbliższych, nie bliżej niż 5 m od gracza.
+5. **Eksportuj mapę**, potem F5 w grze.
+
+- Ziemia jest płaska, na wysokości 0. Schodów, ramp i wchodzenia na przedmioty jeszcze nie ma.
+- Materiał to jeden kolor albo jedna tekstura. Materiały proceduralne dostają kolor z Viewport Display, a panel o tym ostrzega.
+- Przeciwnicy obchodzą pojedyncze przeszkody najkrótszą stroną. Z zaułka w kształcie U mogą nie wyjść.
+- Kod: `src/GameMap.cpp`.
+
 ### Dźwięki
 
 Głośności są w [assets/dzwieki/dzwieki.ini](assets/dzwieki/dzwieki.ini) (też działa F5): na górze `calosc`, `efekty`, `glosy` i `menu`, niżej każde zdarzenie osobno. `calosc = 0` wycisza grę.
@@ -69,6 +119,7 @@ Głośności są w [assets/dzwieki/dzwieki.ini](assets/dzwieki/dzwieki.ini) (te�
 - Nowa wersja dźwięku: dodaj plik WAV, OGG albo MP3 do `assets/dzwieki/` i dopisz go po przecinku w `pliki`. Gra losuje jeden z listy.
 - Nowa broń używa wspólnych dźwięków `[zamach]`, `[trafienie]` i `[blok]`. Własne daje sekcja z nazwą broni, np. `[zamach_miecz]`.
 - Kroki grają wtedy, gdy stopa postaci staje na ziemi w animacji.
+- Muzyka: listy utworów do menu i do walki, głośność i czas przejścia są w [assets/muzyka/muzyka.ini](assets/muzyka/muzyka.ini) (też działa F5). Nowy utwór: wrzuć plik OGG, MP3 albo WAV do `assets/muzyka/`, dopisz go w `pliki` i podaj autora w `AUTORZY.txt`. Dwa utwory są na CC BY 3.0, więc ten plik musi być dołączony do gry. Kod: `src/Music.cpp`.
 - Kod: `src/Audio.cpp` (odtwarzanie), `src/GameSounds.cpp` (które zdarzenie gra który dźwięk).
 
 ### Fizyka bandany i włosów
@@ -142,5 +193,5 @@ Ostatnie polecenie udostępnia grę pod http://localhost:6931 (przeglądarka nie
 ### Różnice w przeglądarce
 
 - Mysz jest przechwytywana dopiero po kliknięciu – gra czeka z napisem „Kliknij, aby grac”. **Esc** zwalnia mysz i wstrzymuje grę.
-- Esc nie zamyka gry, F5 przeładowuje stronę (ustawienia są wbudowane w paczkę – zmienia się je przed buildem).
+- Menu (drugie Esc) ma tylko język i sterowanie, bo rozmiar ustala strona. F5 przeładowuje stronę (ustawienia są wbudowane w paczkę – zmienia się je przed buildem).
 - Język i postać są zapamiętywane w `localStorage` przeglądarki.

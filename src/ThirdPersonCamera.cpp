@@ -47,3 +47,13 @@ void ThirdPersonCamera::Update(Vector3 targetPos, Vector2 lookDelta, float zoom,
     cam_.position = Vector3Add(cam_.target, offset);
     if (cam_.position.y < 0.3f) cam_.position.y = 0.3f;  // nie wchodź pod ziemię
 }
+
+void ThirdPersonCamera::PullIn(float clear, float dt)
+{
+    pull_ = (clear < pull_) ? clear : pull_ + (clear - pull_) * (1.0f - std::exp(-5.0f * dt));
+    cam_.position = Vector3Lerp(cam_.target, cam_.position, std::fmax(pull_, 0.04f));
+    // tuż przy ścianie kamera unosi się nad głowę, inaczej byłaby w środku postaci
+    const float up = (1.0f - pull_) * (1.0f - pull_);
+    cam_.position.y += 1.1f * up;
+    cam_.target = Vector3Add(cam_.target, Vector3Add(Vector3Scale(Forward(), 1.6f * up), {0.0f, 0.6f * up, 0.0f}));
+}

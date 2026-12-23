@@ -58,12 +58,13 @@ public:
     void Unload();
     void Spawn(Vector3 position, float yaw);  // nowy przeciwnik w tym miejscu, wygląd losowy
 
-    void Update(const Player& target, float dt);
+    // waypoint: dokąd iść, gdy droga do celu jest zasłonięta (nullptr = droga wolna)
+    void Update(const Player& target, float dt, const Vector3* waypoint = nullptr);
     void Draw() const { Body().Draw(); }
-    void DrawLabels(const Camera3D& cam, int defeated) const;  // defeated: licznik pokonanych na etykiecie
+    void DrawLabels(const Camera3D& cam, int defeated, bool testInfo = true) const;  // defeated: licznik pokonanych na etykiecie
 
     // --- skupienie (wywołuje logika walki) ---
-    float OnPlayerAttack(int family);   // gracz wyprowadził cios w pobliżu; zwraca spadek
+    float OnPlayerAttack(int family, float strength = 1.0f);  // gracz wyprowadził cios w pobliżu; zwraca spadek
     float OnPlayerDefended();           // gracz zablokował / uniknął ciosu manekina; zwraca spadek
     float OnPlayerParried();            // gracz sparował cios manekina; zwraca spadek
     float Focus() const { return focus_; }
