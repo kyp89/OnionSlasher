@@ -36,7 +36,7 @@ public:
     float gravity     = 24.0f;  // m/s^2
     float jumpVelocity = 6.5f;  // m/s  (czas lotu ~0.54 s, dopasowany do animacji)
     float dodgeDistance = 2.2f; // m
-    float dodgeHop     = 0.25f; // m, wysokość odskoku
+    float dodgeHop     = 0.25f; // m, wysokość odskoku (niski doskok gracza: ustawienia.ini)
     float maxHp       = 10.0f;
     float hitRadius   = 0.6f;   // "beczka" trafienia (m)
     float hitHeightMin = 0.3f, hitHeightMax = 1.9f;
@@ -208,7 +208,10 @@ private:
     LocalPose pose_, tmp_, tmp2_;
     std::vector<Transform> global_;
 
+    float strideSpeed_[Count] = {};  // prędkość stopy po ziemi w animacji (jednostki Blendera / s), z modelu
+
     float Seconds(A a) const;
+    float MeasureStride(A a, float fallback) const;
     float AttackSpeed() const { return weapon_ ? weapon_->speed : 1.0f; }
     void UpdateWeaponGrip();
     float MaxSpeedScale() const;

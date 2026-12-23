@@ -4,6 +4,7 @@
 #include "ThirdPersonCamera.hpp"
 
 #include <raymath.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -12,7 +13,8 @@ namespace {
 constexpr float kFps = 60.0f;
 constexpr float B(float blenderFrame) { return blenderFrame / 24.0f; }  // klatka Blendera -> sekundy
 
-// Prędkość stopy po ziemi w animacjach (jednostki Blendera / s przy normalnym tempie)
+// Prędkość stopy po ziemi w animacjach buraka (jednostki Blendera / s przy normalnym tempie).
+// Zapas, gdy nie da się jej zmierzyć z modelu (Player::MeasureStride)
 constexpr float kBlenderWalk   = 1.65f;  // Chod / Chod_Tyl
 constexpr float kBlenderStrafe = 1.2f;   // Chod_Lewo / Chod_Prawo
 constexpr float kBlenderRun    = 6.0f;   // Bieg
@@ -52,6 +54,11 @@ bool Player::Load(const std::string& characterGlb, const Weapon* weapon, Shader 
         anim_[a] = lib_.Find(kNames[a]);
         if (anim_[a] < 0) TraceLog(LOG_WARNING, "PLAYER: brak animacji '%s'", kNames[a]);
     }
+
+    // Każda postać może mieć inną długość kroku, więc tempo chodu bierzemy z jej animacji
+    for (A a : {Walk, WalkBack}) strideSpeed_[a] = MeasureStride(a, kBlenderWalk);
+    for (A a : {WalkLeft, WalkRight}) strideSpeed_[a] = MeasureStride(a, kBlenderStrafe);
+    strideSpeed_[Run] = MeasureStride(Run, kBlenderRun);
 
     weapon_ = weapon;
     axeBone_ = lib_.BoneIndex("bron");                       // cebula, dynia (i kolejne postacie)
@@ -110,6 +117,29 @@ void Player::UpdateWeaponGrip()
                          0.0f, 0.0f, 0.0f, 1.0f};
     const float s = axeScale * weapon_->scale;
     weaponGrip_ = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), rest), MatrixInvert(TransformToMatrix(bind)));
+}
+
+// Jak szybko stopa przesuwa się po ziemi w fazie podparcia (mediana z klatek, w których leży na ziemi)
+float Player::MeasureStride(A a, float fallback) const
+{
+    if (anim_[a] < 0) return fallback;
+    const ModelAnimation& anim = rawAnims_[anim_[a]];
+    std::vector<float> speeds;
+    for (const char* name : {"stopa.L", "stopa.R"}) {
+        const int bone = lib_.BoneIndex(name);
+        if (bone < 0) continue;
+        float ground = 1e9f;
+        for (int f = 0; f < anim.keyframeCount; ++f) ground = std::fmin(ground, anim.keyframePoses[f][bone].translation.y);
+        for (int f = 0; f + 1 < anim.keyframeCount; ++f) {
+            const Vector3 p = anim.keyframePoses[f][bone].translation, q = anim.keyframePoses[f + 1][bone].translation;
+            if (p.y > ground + 0.02f || q.y > ground + 0.02f) continue;
+            speeds.push_back(std::hypot(q.x - p.x, q.z - p.z) * kFps);
+        }
+    }
+    if (speeds.empty()) return fallback;
+    std::nth_element(speeds.begin(), speeds.begin() + speeds.size() / 2, speeds.end());
+    const float v = speeds[speeds.size() / 2];
+    return v > 0.1f ? v : fallback;
 }
 
 float Player::Seconds(A a) const { return (lib_.Length(anim_[a]) - 1.0f) / kFps; }
@@ -194,10 +224,10 @@ void Player::UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam
     runW_ = Saturate((speed - walkTop * 1.15f) / (runTop * 0.75f - walkTop * 1.15f));
 
     // Tempo kroków dopasowane do prędkości (bez ślizgania stóp)
-    const float natWalk = kBlenderWalk * modelScale, natSide = kBlenderStrafe * modelScale;
-    const float nat = (dirW_[0] + dirW_[2]) * natWalk + (dirW_[1] + dirW_[3]) * natSide;
+    const float nat = modelScale * (dirW_[0] * strideSpeed_[Walk] + dirW_[1] * strideSpeed_[WalkRight] +
+                                    dirW_[2] * strideSpeed_[WalkBack] + dirW_[3] * strideSpeed_[WalkLeft]);
     const float walkRate = (moveW_ > 0.01f) ? Clamp(speed / nat, 0.6f, 4.0f) : 1.0f;
-    const float runRate = Clamp(speed / (kBlenderRun * modelScale), 0.8f, 4.0f);
+    const float runRate = Clamp(speed / (strideSpeed_[Run] * modelScale), 0.8f, 4.0f);
     walkPhase_ = std::fmod(walkPhase_ + dt * walkRate / Seconds(Walk), 1.0f);
     runPhase_  = std::fmod(runPhase_  + dt * runRate  / Seconds(Run), 1.0f);
     idleTime_ += dt;
