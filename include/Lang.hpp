@@ -9,7 +9,7 @@ struct Strings {
     const char* languageName;
 
     // HUD - sterowanie
-    const char* help[6];
+    const char* help[7];
     const char* padFmt;            // %s
     const char* padNone;
     const char* hpFmt;             // %.0f %.0f %d
@@ -27,6 +27,7 @@ struct Strings {
     const char* hit;
     const char* defeated;
     const char* dodged;
+    const char* kicked;
     const char* focusLossFmt;      // %d
     const char* victoryFmt;        // %d
     const char* growthFmt;         // %d
@@ -37,8 +38,13 @@ struct Strings {
     const char* settingsUnknown;
     const char* settingsMissingFmt;// %s
 
-    // Menu wyboru języka (hint w danym języku)
+    // Podpowiedź sterowania w menu (język, postać)
     const char* menuHint;
+
+    // Menu wyboru postaci
+    const char* chooseHero;
+    const char* heroNames[2];      // kolejność jak w HeroRoster
+    const char* heroPlaceholder;   // brak pliku modelu
 };
 
 const Strings& Tr();

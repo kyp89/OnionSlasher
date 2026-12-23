@@ -43,10 +43,11 @@ namespace {
 const Strings ENGLISH = {
     "English",
     {
-        "WASD - move, Shift - run, Space - jump, Ctrl/C - dodge, E / 1-9 - weapon",
+        "WASD - move, Shift - run, Space - jump, Ctrl/C - dodge (2x = roll), E / 1-9 - weapon",
         "LMB - attack (2x = combo), RMB - block (tap = parry), Q/middle - lock",
+        "Forward dodge + attack = lunge, hold block + attack = kick",
         LINE3_EN,
-        "Pad: LS - move, RS - camera, R2/L3 - run, Cross - jump, Circle - dodge, Triangle - weapon",
+        "Pad: LS - move, RS - camera, R2/L3 - run, Cross - jump, Circle - dodge (2x = roll), Triangle - weapon",
         "     Square/R1 - attack, L1 - block, L2 - lock, D-pad - zoom",
         "     Share/Select - language",
     },
@@ -66,6 +67,7 @@ const Strings ENGLISH = {
     "HIT!",
     "DEFEATED!",
     "DODGED!",
+    "KICK!",
     "-%d focus",
     "VICTORY! +%d HP",
     "max HP and stamina +%d%%",
@@ -76,15 +78,20 @@ const Strings ENGLISH = {
     "Settings file not found: %s",
 
     "Arrows / D-pad / 1-2 - select, Enter / Cross / click - start" MENU_QUIT_EN,
+
+    "Choose your character",
+    {"Hero", "Heroine"},
+    "temporary model",
 };
 
 const Strings POLISH = {
     "Polski",
     {
-        "WSAD - ruch, Shift - bieg, Spacja - skok, Ctrl/C - unik, E / 1-9 - bron",
+        "WSAD - ruch, Shift - bieg, Spacja - skok, Ctrl/C - unik (2x = przewrot), E / 1-9 - bron",
         "LPM - atak (2x = combo), PPM - blok (w pore = parada), Q/srodkowy - lock",
+        "Unik w przod + atak = wypad, trzymany blok + atak = kopniecie",
         LINE3_PL,
-        "Pad: L - ruch, P - kamera, R2/L3 - bieg, Krzyzyk - skok, Kolko - unik, Trojkat - bron",
+        "Pad: L - ruch, P - kamera, R2/L3 - bieg, Krzyzyk - skok, Kolko - unik (2x = przewrot), Trojkat - bron",
         "     Kwadrat/R1 - atak, L1 - blok, L2 - lock, krzyzak - zoom",
         "     Share/Select - jezyk",
     },
@@ -104,6 +111,7 @@ const Strings POLISH = {
     "TRAFIONY!",
     "POKONANY!",
     "UNIK!",
+    "KOPNIECIE!",
     "-%d skupienia",
     "WYGRANA! +%d zycia",
     "max zycie i stamina +%d%%",
@@ -114,6 +122,10 @@ const Strings POLISH = {
     "Brak pliku ustawien: %s",
 
     "Strzalki / krzyzak / 1-2 - wybor, Enter / Krzyzyk / klik - start" MENU_QUIT_PL,
+
+    "Wybierz postac",
+    {"Bohater", "Bohaterka"},
+    "model tymczasowy",
 };
 
 Language g_language = Language::Polish;

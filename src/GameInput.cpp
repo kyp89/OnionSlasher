@@ -43,6 +43,7 @@ InputState GameInput::Poll(float dt, bool mouseCaptured)
     const platform::MouseFrame mouse = platform::PollMouse();
     if (mouseCaptured) {
         in.attack = mouse.pressed[0];
+        in.attackHeld = mouse.down[0];
         in.block = mouse.down[1];
         if (mouse.down[2]) in.lock = true;
         in.look.x = -mouse.dx * mouseSensitivity;  // ruch w prawo = obrót w prawo
@@ -87,6 +88,8 @@ InputState GameInput::Poll(float dt, bool mouseCaptured)
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) in.jump = true;
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_LEFT) ||
             IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) in.attack = true;
+        if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_LEFT) ||
+            IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) in.attackHeld = true;
 
         // Następna broń: Trójkąt
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_UP)) in.nextWeapon = true;

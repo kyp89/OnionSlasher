@@ -1,16 +1,20 @@
 # Onion Slasher
 
-Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). Gracz steruje cebulą, przeciwnikiem steruje AI – po pokonaniu spod ziemi wyłania się nowy, losowo: dynia, burak albo burak z cygarem.
+Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). Gracz steruje cebulą, przeciwnikiem steruje AI – po pokonaniu spod ziemi wyłania się nowy, losowo: dynia, burak albo burak z cygarem. Pierwsi trzej przychodzą pojedynczo, potem gra losuje, czy pojawi się jeden, czy dwóch naraz. Następne losowanie jest dopiero po pokonaniu całej puli (`pojedynczy_na_start` i `szansa_dwoch` w ustawieniach).
 
 ## Modele
 
 | Plik w `assets/` | Co to |
 |---|---|
 | `cebula_gracz.glb` | gracz (startuje z mieczem) |
+| `cebula_bohaterka.glb` | bohaterka, druga postać do wyboru (bez tego pliku gra pokazuje `cebula.glb`) |
+| `cebula.glb` | poprzednia cebula, model tymczasowy bohaterki |
 | `dynia.glb` | przeciwnik (wariant): dynia z kijem |
 | `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
 | `burak_cygaro.glb` | przeciwnik (wariant): burak w okularach z cygarem, z siekierą |
 | `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka i ich ustawienia |
+| `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | dźwięki (wszystkie na licencji CC0), ich głośności i lista zdarzeń |
+| `fizyka.ini` | fizyka bandany, włosów i innych luźnych elementów |
 | `burak.glb` | stary model buraka (na razie nieużywany) |
 
 Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypinana do kości `bron` (w `burak.glb`: `siekiera`). Każda broń to jeden plik z chwytem w punkcie (0,0,0), który pasuje do każdej postaci. Modele eksportuje dodatek Blendera `blender_plugins/claude_workdir/addons/claude_onionslasher_export.py` (panel N > OnionSlasher).
@@ -25,21 +29,30 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Kamera | mysz | prawa gałka |
 | Bieg | Shift | R2 / L3 |
 | Skok | Spacja | Krzyżyk / A |
-| Unik (odskok) | Ctrl / C | Kółko / B |
+| Unik (2× szybko z kierunkiem ruchu = przewrót w tę stronę) | Ctrl / C | Kółko / B |
 | Atak (2× = combo) | LPM | Kwadrat / R1 |
 | Blok (wciśnięty w porę = parada) | PPM (trzymany) | L1 (trzymany) |
+| Wypad: pchnięcie bronią z doskokiem | unik w przód + atak (do 0,2 s, w dowolnej kolejności) | tak samo |
+| Kopnięcie: odpycha przeciwnika | trzymany blok + atak | tak samo |
 | Zmiana broni (nie w trakcie ciosu) | E = następna, 1–5 = konkretna | Trójkąt / Y |
-| Lock na przeciwniku | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
+| Lock na przeciwniku (przy dwóch: ten bliżej środka ekranu) | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
 | Zoom | kółko myszy | krzyżak góra / dół |
 | Język | L | Share / Select |
 | Kursor myszy | TAB (Windows) | – |
 | Wczytaj ustawienia | F5 (Windows) | – |
 
-Na starcie gra pyta o język (polski / angielski). Wybór jest zapamiętywany.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (strzałki, 1–2, mysz lub pad). Oba wybory są zapamiętywane.
 
 ## Ustawienia
 
 Wszystkie liczby (prędkości, życie, stamina, skupienie, AI, parada…) są w [assets/ustawienia.ini](assets/ustawienia.ini). Zmień wartość i wciśnij **F5** w grze – bez kompilacji.
+
+### Wypad i kopnięcie
+
+Mają je obie postacie gracza (animacje `Wypad` i `Kopniecie`), przeciwnicy nie. Liczby są w sekcji `[gracz]`: `wypad_*`, `koszt_wypadu`, `kopniecie_*`.
+
+- Wypad zadaje 150% obrażeń broni i kosztuje 18 staminy ponad koszt uniku. Bez staminy zostaje zwykły unik. W trakcie wypadu postać nie jest nietykalna.
+- Kopnięcie kosztuje tyle co zwykły atak, zadaje 10% obrażeń broni i odpycha o 1,6 m. Blok go nie zatrzymuje. Bez staminy też działa, ale bez obrażeń i odpycha o 1,1 m.
 
 ### Bronie
 
@@ -48,6 +61,19 @@ Lista jest w [assets/bronie/bronie.ini](assets/bronie/bronie.ini): obrażenia, s
 1. model w Blenderze w kolekcji `BRONIE` (chwyt w (0,0,0), długość +Z, ostrze -Y),
 2. eksport do `assets/bronie/` (`blender_plugins/claude_workdir/tools/export_bronie.py`),
 3. nowa sekcja w `bronie.ini`. Kod gry zostaje bez zmian.
+
+### Dźwięki
+
+Głośności są w [assets/dzwieki/dzwieki.ini](assets/dzwieki/dzwieki.ini) (też działa F5): na górze `calosc`, `efekty`, `glosy` i `menu`, niżej każde zdarzenie osobno. `calosc = 0` wycisza grę.
+
+- Nowa wersja dźwięku: dodaj plik WAV, OGG albo MP3 do `assets/dzwieki/` i dopisz go po przecinku w `pliki`. Gra losuje jeden z listy.
+- Nowa broń używa wspólnych dźwięków `[zamach]`, `[trafienie]` i `[blok]`. Własne daje sekcja z nazwą broni, np. `[zamach_miecz]`.
+- Kroki grają wtedy, gdy stopa postaci staje na ziemi w animacji.
+- Kod: `src/Audio.cpp` (odtwarzanie), `src/GameSounds.cpp` (które zdarzenie gra który dźwięk).
+
+### Fizyka bandany i włosów
+
+Kości o nazwach `fiz_<rodzaj>_<łańcuch>_<numer>` (np. `fiz_opaska_1_0`) poruszają się w grze sprężynami, w każdej postaci (`src/SpringBones.cpp`). Sztywność, tłumienie i pozostałe liczby dla rodzajów są w [assets/fizyka.ini](assets/fizyka.ini) (też działa F5). Kości i wagi dodaje w Blenderze `blender_plugins/claude_workdir/lib/claude_fizyka.py`.
 
 ## Budowanie
 
@@ -117,4 +143,4 @@ Ostatnie polecenie udostępnia grę pod http://localhost:6931 (przeglądarka nie
 
 - Mysz jest przechwytywana dopiero po kliknięciu – gra czeka z napisem „Kliknij, aby grac”. **Esc** zwalnia mysz i wstrzymuje grę.
 - Esc nie zamyka gry, F5 przeładowuje stronę (ustawienia są wbudowane w paczkę – zmienia się je przed buildem).
-- Język jest zapamiętywany w `localStorage` przeglądarki.
+- Język i postać są zapamiętywane w `localStorage` przeglądarki.

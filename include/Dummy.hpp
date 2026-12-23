@@ -45,6 +45,7 @@ public:
     float comboChance = 60.0f;     // % szans na drugi cios combo
     float attackCooldownMin = 1.2f, attackCooldownMax = 2.6f;
     float respawnDelay = 4.0f;     // s po śmierci
+    bool autoRespawn = true;       // false: czeka na Spawn() (o odrodzeniu decyduje EnemyPool)
     float dodgeReactionDelay = 0.5f;  // s: po uniku gracza manekin dopiero po tym czasie obraca się za nim
 
     // Lista wariantów: para (model postaci .glb, broń z WeaponList). Warianty, których nie da się
@@ -55,10 +56,11 @@ public:
         return Load({{characterGlb, weapon}}, shader, spawn, yaw);
     }
     void Unload();
+    void Spawn(Vector3 position, float yaw);  // nowy przeciwnik w tym miejscu, wygląd losowy
 
     void Update(const Player& target, float dt);
     void Draw() const { Body().Draw(); }
-    void DrawLabels(const Camera3D& cam) const;
+    void DrawLabels(const Camera3D& cam, int defeated) const;  // defeated: licznik pokonanych na etykiecie
 
     // --- skupienie (wywołuje logika walki) ---
     float OnPlayerAttack(int family);   // gracz wyprowadził cios w pobliżu; zwraca spadek
@@ -79,7 +81,6 @@ public:
 private:
     std::vector<std::unique_ptr<Player>> bodies_;
     int cur_ = 0;
-    void PickVariant();   // losuje wariant i stawia go w punkcie startowym
     ThirdPersonCamera view_;  // "kamera" AI: patrzy na gracza, względem niej liczony jest ruch
     Vector3 spawn_{0, 0, 0};
     float spawnYaw_ = 0.0f;

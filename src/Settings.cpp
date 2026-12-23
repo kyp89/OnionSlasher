@@ -35,6 +35,14 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
     add("sila_skoku",            &p.jumpVelocity,     "m/s (czas lotu dopasowany do animacji przy 6.5)");
     add("unik_dystans",          &p.dodgeDistance,    "m");
     add("unik_wysokosc",         &p.dodgeHop,         "m");
+    add("przewrot_dystans",      &p.rollDistance,     "m (drugi szybki unik z kierunkiem, tylko postacie z animacją przewrotu)");
+    add("przewrot_okno",         &p.rollWindow,       "s od pierwszego uniku, w których drugi robi przewrót (0 = wyłączony)");
+    add("wypad_dystans",         &p.lungeDistance,    "m (unik w przód + atak, tylko postacie z animacją wypadu)");
+    add("wypad_okno",            &p.lungeWindow,      "s między unikiem w przód a atakiem, w dowolnej kolejności");
+    add("wypad_obrazenia",       &p.lungeDamage,      "mnożnik obrażeń broni (1 = jak zwykły cios)");
+    add("kopniecie_obrazenia",   &p.kickDamage,       "mnożnik obrażeń broni (0.1 = 10% zwykłego ciosu); koszt = koszt_ataku");
+    add("kopniecie_odepchniecie",&p.kickPush,         "m");
+    add("kopniecie_odepchniecie_slabe",&p.kickPushWeak,"m, gdy brakuje staminy (wtedy bez obrażeń)");
     add("zycie",                 &p.maxHp,            "ile trafień wytrzymuje");
     add("promien_trafienia",     &p.hitRadius,        "m, wielkość celu dla siekiery");
     add("stamina_max",           &p.maxStamina,       "");
@@ -45,6 +53,9 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
     add("koszt_bloku_ciosu",     &p.blockHitCost,     "za każdy zablokowany cios");
     add("koszt_trzymania_bloku", &p.blockHoldDrain,   "na sekundę");
     add("koszt_uniku",           &p.dodgeCost,        "");
+    add("koszt_przewrotu",       &p.rollCost,         "dolicza się do kosztu uniku");
+    add("koszt_wypadu",          &p.lungeCost,        "dolicza się do kosztu uniku");
+    add("ogluszenie_kopniecie",  &p.kickStun,         "s po kopnięciu");
     add("ogluszenie_trafienie",  &p.hitStun,          "s po zwykłym trafieniu (0 = brak)");
     add("ogluszenie_przelamanie",&p.guardBreakStun,   "s po przełamaniu bloku");
     add("bufor_ataku",           &p.attackBufferTime, "s: atak wciśnięty w ogłuszeniu wykona się po nim");
@@ -105,6 +116,8 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     g("parada_zatrzymanie",&game.parryHitStop,      "s zatrzymania akcji po paradzie (efekt)");
     g("wygrana_leczenie", &game.winHeal,            "część maks. życia odzyskiwana po wygranym pojedynku (0.5 = 50%)");
     g("wygrana_wzrost",   &game.winGrowth,          "wzrost maks. życia i staminy gracza po każdej wygranej (0.1 = 10%)");
+    g("pojedynczy_na_start",&game.soloEnemies,   "tylu pierwszych przeciwników przychodzi pojedynczo, potem losowanie");
+    g("szansa_dwoch",     &game.duoChance,          "% szans, że nowa pula to dwóch przeciwników naraz (0 = nigdy, 100 = zawsze)");
     return params;
 }
 

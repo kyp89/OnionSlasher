@@ -1,6 +1,7 @@
 #include "World.hpp"
 
 #include <raymath.h>
+#include <ctime>
 
 void World::Load(Shader shader)
 {
@@ -41,6 +42,8 @@ void World::Load(Shader shader)
             props_.push_back({&rock_, {p.x, s * 0.2f, p.z}, {s * 1.3f, s * 0.6f, s}, rnd(0.0f, 360.0f), Color{g, g, (unsigned char)(g - 8), 255}});
         }
     }
+    // stały seed jest tylko dla dekoracji; przeciwnicy i AI mają losować inaczej w każdej grze
+    SetRandomSeed((unsigned int)std::time(nullptr));
 }
 
 void World::Unload()

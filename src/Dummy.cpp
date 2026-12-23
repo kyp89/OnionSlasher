@@ -24,18 +24,23 @@ bool Dummy::Load(const std::vector<std::pair<std::string, const Weapon*>>& varia
         bodies_.push_back(std::make_unique<Player>());  // pusty, żeby Body() zawsze było poprawne
         return false;
     }
-    focus_ = maxFocus;
-    spawn_ = spawn;
-    spawnYaw_ = yaw;
-    PickVariant();
+    Spawn(spawn, yaw);
     return true;
 }
 
-void Dummy::PickVariant()
+void Dummy::Spawn(Vector3 position, float yaw)
 {
-    cur_ = GetRandomValue(0, (int)bodies_.size() - 1);
+    spawn_ = position;
+    spawnYaw_ = yaw;
+    cur_ = GetRandomValue(0, (int)bodies_.size() - 1);  // losowo: dynia, burak, burak z cygarem...
     Body().Respawn(spawn_, spawnYaw_);
     view_.yaw = spawnYaw_;
+    attackCooldown_ = 1.5f;
+    comboTimer_ = -1.0f;
+    holdBlock_ = parryPlan_ = pendingDodge_ = false;
+    focus_ = maxFocus;
+    lastFamily_ = -1;
+    varietyStreak_ = 0;
 }
 
 void Dummy::Unload()
@@ -98,13 +103,9 @@ void Dummy::Update(const Player& target, float dt)
 
     // --- śmierć / odrodzenie ---
     if (!Body().IsAlive()) {
-        if (Body().DeathTime() >= respawnDelay) {
+        if (autoRespawn && Body().DeathTime() >= respawnDelay) {
             ++deaths_;
-            PickVariant();                   // losowo: dynia, burak, burak z cygarem...
-            attackCooldown_ = 1.5f;
-            focus_ = maxFocus;
-            lastFamily_ = -1;
-            varietyStreak_ = 0;
+            Spawn(spawn_, spawnYaw_);
         }
         Body().Update(in, view_, dt);
         return;
@@ -184,14 +185,14 @@ void Dummy::Update(const Player& target, float dt)
     Body().Update(in, view_, dt);
 }
 
-void Dummy::DrawLabels(const Camera3D& cam) const
+void Dummy::DrawLabels(const Camera3D& cam, int defeated) const
 {
     const Vector3 p = Body().Position();
     const Vector3 head = {p.x, p.y + 2.3f, p.z};
     if (Vector3DotProduct(Vector3Subtract(head, cam.position), Vector3Subtract(cam.target, cam.position)) <= 0.0f) return;
 
     const Vector2 s = GetWorldToScreen(head, cam);
-    const char* name = TextFormat(Tr().dummyLabelFmt, deaths_);
+    const char* name = TextFormat(Tr().dummyLabelFmt, defeated);
     DrawText(name, (int)s.x - MeasureText(name, 16) / 2, (int)s.y - 22, 16, RAYWHITE);
 
     // paski: życie, stamina, skupienie

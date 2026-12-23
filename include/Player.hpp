@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "AnimPose.hpp"
+#include "SpringBones.hpp"
 #include "Weapons.hpp"
 
 struct InputState;
@@ -16,10 +17,14 @@ class ThirdPersonCamera;
 // i animacje co burak (kopie riga i akcji buraka z Blendera).
 //  - chód 8-kierunkowy (przód / tył / boki, płynnie mieszane), postać patrzy tam, gdzie kamera
 //  - bieg (sprint): postać obraca się w stronę ruchu
-//  - skok, unik (odskok w 4 kierunkach)
+//  - skok, unik (odskok w 4 kierunkach), drugi szybki unik z wychylonym kierunkiem = przewrót
+//    (tylko postacie z animacjami Przewrot_*)
+//  - wypad (unik w przód + atak) i kopnięcie (trzymany blok + atak) całym ciałem
+//    (tylko postacie z animacjami Wypad i Kopniecie)
 //  - ataki i bloki tylko górną połową ciała (można je robić w ruchu)
 //  - broń to osobny model, przypinany co klatkę do kości "bron" (starszy burak.glb: "siekiera");
 //    pasuje do każdej postaci i można ją zmienić w trakcie gry (SetWeapon, lista w Weapons.hpp)
+//  - luźne elementy (bandana, włosy) poruszają się sprężynami, patrz SpringBones.hpp
 //  - po odrodzeniu postać wyłania się spod ziemi (appearTime), w tym czasie nie działa i jest nietykalna
 class Player {
 public:
@@ -37,6 +42,14 @@ public:
     float jumpVelocity = 6.5f;  // m/s  (czas lotu ~0.54 s, dopasowany do animacji)
     float dodgeDistance = 2.2f; // m
     float dodgeHop     = 0.25f; // m, wysokość odskoku (niski doskok gracza: ustawienia.ini)
+    float rollDistance = 3.2f;  // m, przewrót
+    float rollWindow   = 0.4f;  // s od pierwszego uniku, w których drugi robi przewrót (0 = bez przewrotów)
+    float lungeDistance = 2.6f; // m, wypad (razem z odcinkiem przebytym w uniku)
+    float lungeWindow  = 0.2f;  // s między unikiem w przód a atakiem (w dowolnej kolejności), które dają wypad
+    float lungeDamage  = 1.5f;  // mnożnik obrażeń broni przy wypadzie
+    float kickDamage   = 0.1f;  // mnożnik obrażeń broni przy kopnięciu
+    float kickPush     = 1.6f;  // m, na tyle kopnięcie odpycha
+    float kickPushWeak = 1.1f;  // m, kopnięcie bez staminy (bez obrażeń)
     float maxHp       = 10.0f;
     float hitRadius   = 0.6f;   // "beczka" trafienia (m)
     float hitHeightMin = 0.3f, hitHeightMax = 1.9f;
@@ -51,7 +64,10 @@ public:
     float blockHitCost = 15.0f;  // za każdy zablokowany cios
     float blockHoldDrain = 3.0f; // /s za trzymanie bloku
     float dodgeCost    = 9.0f;   // unik (połowa kosztu ataku)
+    float rollCost     = 9.0f;   // przewrót (dolicza się do kosztu uniku)
+    float lungeCost    = 18.0f;  // wypad (dolicza się do kosztu uniku)
     float guardBreakStun = 0.9f; // s ogłuszenia po przełamaniu bloku
+    float kickStun     = 0.3f;   // s ogłuszenia po kopnięciu (tyle trwa odsuwanie)
     float hitStun      = 0.25f;  // s ogłuszenia po zwykłym trafieniu (0 = brak)
     float attackBufferTime = 0.35f;  // atak wciśnięty w trakcie ogłuszenia wykona się zaraz po nim
     float blockRaiseTime = 0.06f;    // s na podniesienie bloku
@@ -91,6 +107,8 @@ public:
     bool TestHit(Vector3 p, float r, bool ignoreDodge = false) const;  // czy punkt trafia w postać
     // breakChance: dodatkowa szansa (0..1) na przełamanie bloku (np. z niskiego skupienia)
     HitResult ReceiveHit(Vector3 attackerPos, int side, float breakChance = 0.0f, float damage = 1.0f);
+    // Kopnięcie: blok ani parada go nie zatrzymują. push = o ile metrów odsuwa, damage 0 = samo odepchnięcie
+    HitResult ReceiveKick(Vector3 attackerPos, float push, float damage);
     void OnAttackBlocked();                           // nasz cios zablokowany -> odbicie
     void OnAttackParried();                           // nasz cios sparowany -> długie ogłuszenie
     // Ile s do wejścia ostrza w fazę obrażeń (-1 = nie atakuje / już po) - dla AI
@@ -98,7 +116,9 @@ public:
     // Z której strony obrońcy nadchodzi nasz cios (0 lewa, 1 lewa góra, 2 prawa, 3 prawa góra), -1 = brak
     int ThreatSide() const;
     bool IsAttacking() const { return attacking_; }
-    // Rodzaj bieżącego ataku: 0 prosty (ukośne combo), 1 z lewej (płaskie w lewo), 2 z prawej; -1 brak
+    bool IsLunging() const { return attacking_ && atk_.anim == Lunge; }
+    bool IsKicking() const { return attacking_ && atk_.anim == Kick; }
+    // Rodzaj bieżącego ataku: 0 prosty (ukośne combo), 1 z lewej (płaskie w lewo), 2 z prawej, 3 wypad; -1 brak (też kopnięcie)
     int AttackFamily() const;
     float Stamina() const { return stamina_; }
     bool IsStunned() const { return stun_ > 0.0f; }
@@ -111,8 +131,16 @@ public:
     float Speed() const { return std::sqrt(velocity_.x * velocity_.x + velocity_.z * velocity_.z); }
     bool IsBlocking() const { return blocking_; }
     Vector3 Forward() const { return {std::sin(yaw_), 0.0f, std::cos(yaw_)}; }
-    bool IsDodging() const { return dodging_; }
+    bool IsDodging() const { return dodging_ || rolling_; }  // unik i przewrót = nietykalność
+    bool IsRolling() const { return rolling_; }
     std::string DebugState() const;
+
+    // --- dźwięki: co wydarzyło się od ostatniego odczytu (GameSounds.cpp) ---
+    enum SoundEvent : unsigned {
+        SndStep = 1 << 0, SndRunStep = 1 << 1, SndDodge = 1 << 2, SndRoll = 1 << 3, SndJump = 1 << 4, SndLand = 1 << 5,
+        SndAppear = 1 << 6, SndSwing = 1 << 7, SndLunge = 1 << 8, SndKick = 1 << 9, SndFall = 1 << 10,
+    };
+    unsigned TakeSoundEvents() { const unsigned e = soundEvents_; soundEvents_ = 0; return e; }
 
     // --- trafienia ---
     bool AttackHitThisFrame() const { return hitThisFrame_; }  // moment uderzenia (dźwięk itp.)
@@ -120,6 +148,10 @@ public:
     bool AxeSwingActive() const;    // ostrze jest w fazie zadawania obrażeń
     int SwingId() const { return swingId_; }  // rośnie z każdym zamachem (1 trafienie na zamach)
     Vector3 AxeHeadWorld() const;   // środek ostrza w świecie
+    // Czy bieżący cios dosięga obrońcy: ostrze, przy wypadzie cała długość broni, przy kopnięciu stopa
+    bool StrikeTouches(const Player& defender, float r) const;
+    float StrikeDamage() const;     // obrażenia bieżącego ciosu (broń i rodzaj ciosu)
+    float KickPush() const { return kickWeak_ ? kickPushWeak : kickPush; }
 
 private:
     enum A {
@@ -127,6 +159,8 @@ private:
         AtkStand1, AtkStand2, AtkLeft1, AtkLeft2, AtkRight1, AtkRight2,
         DodgeF, DodgeB, DodgeL, DodgeR,
         BlockL, BlockLHigh, BlockR, BlockRHigh,
+        RollF, RollB, RollL, RollR,
+        Lunge, Kick,
         Count
     };
     struct AttackInfo { A anim; A next; float cancelTime; float impactTime; float hitStart; float hitEnd; };
@@ -138,7 +172,7 @@ private:
     int rawAnimCount_ = 0;
     AnimLibrary lib_;
     int anim_[Count];
-    int axeBone_ = -1, bodyBone_ = -1;
+    int axeBone_ = -1, bodyBone_ = -1, kickBone_ = -1;
     std::vector<float> upperMask_;  // 1 = kość brana z ataku / bloku (ręce, siekiera)
 
     // ruch
@@ -165,6 +199,13 @@ private:
     Vector3 arcCenter_{0, 0, 0};
     float arcRadius_ = 2.0f, arcSign_ = 1.0f;
 
+    // przewrót (drugi unik)
+    bool rolling_ = false;
+    float rollTime_ = 0.0f;
+    float sinceDodge_ = 99.0f;    // s od wciśnięcia uniku
+    A rollAnim_ = RollF;
+    float rollYaw_ = 0.0f;        // obrót postaci, przy którym animacja jedzie dokładnie w stronę ruchu
+
     // lock
     bool lockOn_ = false;
     Vector3 lockTarget_{0, 0, 0};
@@ -179,7 +220,20 @@ private:
     bool hitThisFrame_ = false;
     bool swingStarted_ = false;
     float atkFadeIn_ = 1.0f;
+    float attackPaid_ = 0.0f;       // stamina wydana na bieżący pierwszy cios
+    float sinceAttackPress_ = 99.0f;
     int swingId_ = 0;
+
+    // wypad i kopnięcie: całe ciało i własny ruch postaci
+    bool kickWeak_ = false;         // kopnięcie bez staminy
+    bool kickedFromBlock_ = false;  // blok trzymany od czasu kopnięcia
+    float specialYaw_ = 0.0f;       // kierunek ciosu
+    float specialDistance_ = 0.0f;  // m do przejścia w trakcie ciosu
+    Vector3 dodgeStart_{0, 0, 0};
+    A specialAnim_ = Lunge;
+    float specialW_ = 0.0f;         // waga pozy (gaśnie płynnie także po przerwaniu ciosu)
+    float specialTime_ = 0.0f;
+    LocalPose basePose_, fromPose_; // ostatnia poza bez fizyki i poza z chwili startu ciosu
 
     // blok
     bool blocking_ = false;
@@ -207,21 +261,39 @@ private:
     // bufory
     LocalPose pose_, tmp_, tmp2_;
     std::vector<Transform> global_;
+    SpringBones springs_;
 
     float strideSpeed_[Count] = {};  // prędkość stopy po ziemi w animacji (jednostki Blendera / s), z modelu
 
+    unsigned soundEvents_ = 0;
+    std::vector<float> stepPhases_[Count];  // chód i bieg: w których momentach cyklu (0..1) stopa staje na ziemi
+    void FindSteps(A a);
+    void StepSounds(A a, float before, float after, SoundEvent event);
+
     float Seconds(A a) const;
     float MeasureStride(A a, float fallback) const;
-    float AttackSpeed() const { return weapon_ ? weapon_->speed : 1.0f; }
+    float AttackSpeed() const { return weapon_ && !IsKicking() ? weapon_->speed : 1.0f; }  // kopnięcie nie zależy od broni
+    float WeaponStamina() const { return weapon_ ? weapon_->stamina : 1.0f; }
+    bool IsSpecial() const { return IsLunging() || IsKicking(); }
     void UpdateWeaponGrip();
     float MaxSpeedScale() const;
     void StartAttack(const AttackInfo& info);
+    void StartSpecial(const AttackInfo& info, float yaw, float distance);
+    bool TryLunge();
+    void StartKick(const ThirdPersonCamera& cam);
     void UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam, float dt);
     void UpdateJump(const InputState& in, float dt);
-    void UpdateDodge(const InputState& in, float dt);
-    void UpdateAttack(const InputState& in, float dt);
+    // Kierunek z gałki / klawiszy w świecie i najbliższa z 4 stron postaci: 0 przód, 1 tył, 2 lewo, 3 prawo
+    int EvadeDirection(Vector2 move, const ThirdPersonCamera& cam, Vector3& dir) const;
+    void SetupArc(bool sideways);
+    void EvadeVelocity(float v);
+    void UpdateDodge(const InputState& in, const ThirdPersonCamera& cam, float dt);
+    void UpdateRoll(const InputState& in, const ThirdPersonCamera& cam, float dt);
+    void UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, float dt);
     void UpdateBlock(const InputState& in, float dt);
     void ApplyUpperBody(const LocalPose& src, float w);
-    void BuildPose();
+    void BuildPose(float dt);
     Matrix WorldMatrix() const;
+    Matrix DeathTilt() const;       // przewracanie się po śmierci (przestrzeń modelu)
+    Vector3 DrawPosition() const;   // pozycja z zapadaniem się / wyłanianiem spod ziemi
 };

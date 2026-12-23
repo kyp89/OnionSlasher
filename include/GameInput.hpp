@@ -10,6 +10,7 @@ struct InputState {
     bool run = false;           // sprint
     bool jump = false;          // wciśnięty w tej klatce
     bool attack = false;        // wciśnięty w tej klatce
+    bool attackHeld = false;    // trzymany
     bool dodge = false;         // wciśnięty w tej klatce
     bool block = false;         // trzymany
     bool lock = false;          // trzymany: lock na przeciwniku

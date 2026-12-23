@@ -29,13 +29,19 @@ FetchContent_MakeAvailable(raylib)
 add_executable(OnionSlasher
     src/main.cpp
     src/AnimPose.cpp
+    src/Audio.cpp
+    src/CharacterMenu.cpp
     src/Dummy.cpp
+    src/EnemyPool.cpp
     src/GameInput.cpp
+    src/GameSounds.cpp
     src/Lang.cpp
     src/LanguageMenu.cpp
+    src/MenuUi.cpp
     src/Platform.cpp
     src/Player.cpp
     src/Settings.cpp
+    src/SpringBones.cpp
     src/ThirdPersonCamera.cpp
     src/ToonShader.cpp
     src/Weapons.cpp
@@ -47,11 +53,14 @@ target_link_libraries(${PROJECT_NAME} PRIVATE raylib)
 
 # Kopiuj assets obok .exe (żeby gra działała też po uruchomieniu prosto z katalogu buildu)
 if(NOT EMSCRIPTEN)
-    add_custom_command(TARGET OnionSlasher POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
+    # Osobny cel, a nie POST_BUILD: kopiuje przy każdym buildzie, także gdy zmieniły się tylko assets
+    add_custom_target(copy_assets ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
                 ${CMAKE_SOURCE_DIR}/assets
                 $<TARGET_FILE_DIR:OnionSlasher>/assets
+        VERBATIM
     )
+    add_dependencies(OnionSlasher copy_assets)
 endif()
 
 # Windows (MinGW):
@@ -65,7 +74,7 @@ if(MINGW)
 endif()
 
 # Przeglądarka (Emscripten): OnionSlasher.html + .js + .wasm + .data (spakowane assets)
-#  - ASYNCIFY: pętle while z main.cpp / LanguageMenu.cpp czekają na klatkę przeglądarki (platform::NextFrame)
+#  - ASYNCIFY: pętle while z main.cpp / LanguageMenu.cpp / CharacterMenu.cpp czekają na klatkę przeglądarki (platform::NextFrame)
 #  - assets trafiają do wirtualnego systemu plików pod /assets
 if(EMSCRIPTEN)
     set(CMAKE_EXECUTABLE_SUFFIX ".html")

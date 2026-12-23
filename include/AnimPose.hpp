@@ -22,6 +22,9 @@ public:
     int Find(const char* animName) const;
     float Length(int anim) const;  // w klatkach raylib (60 kl./s)
 
+    // Przygotowuje animację do zapętlenia: usuwa powtórzoną pozę, na której postać zamierała co cykl
+    void MakeLoop(int anim);
+
     // Próbka animacji w danej klatce (z interpolacją), jako poza lokalna
     void Sample(int anim, float frame, bool loop, LocalPose& out) const;
 

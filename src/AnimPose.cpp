@@ -105,6 +105,26 @@ float AnimLibrary::Length(int anim) const
     return (float)frames_[anim].size();
 }
 
+void AnimLibrary::MakeLoop(int anim)
+{
+    if (anim < 0 || anim >= (int)frames_.size()) return;
+    auto& fr = frames_[anim];
+    auto same = [](const LocalPose& a, const LocalPose& b) {
+        for (size_t i = 0; i < a.size(); ++i) {
+            const Quaternion p = a[i].rotation, q = b[i].rotation;
+            if (Vector3Distance(a[i].translation, b[i].translation) > 1e-5f) return false;
+            if (std::fabs(p.x - q.x) + std::fabs(p.y - q.y) + std::fabs(p.z - q.z) + std::fabs(p.w - q.w) > 1e-5f) return false;
+        }
+        return true;
+    };
+    // Blender liczy klatki od 1, więc plik zaczyna się w 1/24 s, a raylib wypełnia ten czas pierwszą pozą.
+    // Ostatnia klatka cyklu to znowu pierwsza poza, dlatego cały ten postój jest zbędny.
+    size_t held = 1;
+    while (held < fr.size() && same(fr[0], fr[held])) ++held;
+    if (held > 1 && held < fr.size()) fr.erase(fr.begin(), fr.begin() + (std::ptrdiff_t)held);
+    else if (fr.size() > 2 && same(fr.front(), fr.back())) fr.pop_back();
+}
+
 void AnimLibrary::Sample(int anim, float frame, bool loop, LocalPose& out) const
 {
     if (anim < 0 || anim >= (int)frames_.size() || frames_[anim].empty()) { out = bindLocal_; return; }

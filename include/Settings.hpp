@@ -14,6 +14,8 @@ struct GameSettings {
     float parryHitStop = 0.1f;       // s zatrzymania akcji po paradzie
     float winHeal = 0.5f;            // część maks. życia odzyskiwana po wygranym pojedynku
     float winGrowth = 0.1f;          // o ile rośnie maks. życie i stamina po każdej wygranej (0.1 = 10%)
+    float soloEnemies = 3.0f;        // ilu pierwszych przeciwników przychodzi pojedynczo
+    float duoChance = 50.0f;         // % szans, że kolejna pula to dwóch przeciwników naraz
 };
 
 // Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [gracz] [przeciwnik] [ai] [gra],
