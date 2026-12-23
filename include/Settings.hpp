@@ -8,7 +8,7 @@ class Dummy;
 
 // Ustawienia gry, które nie są w Player/Dummy
 struct GameSettings {
-    float personalSpace = 1.6f;      // minimalna odległość między burakami (m)
+    float personalSpace = 1.6f;      // minimalna odległość między postaciami (m)
     float lockRange = 15.0f;         // maksymalna odległość locka (m)
     float playerRespawnDelay = 3.0f; // s po śmierci gracza
     float parryHitStop = 0.1f;       // s zatrzymania akcji po paradzie
@@ -28,6 +28,9 @@ public:
 
     // Komunikat o ostatnim wczytaniu (w bieżącym języku)
     std::string LastMessage() const;
+
+    // Przepisuje parametry postaci (sekcja [przeciwnik]/[gracz]) z jednej postaci na drugą
+    static void CopyCharacter(Player& from, Player& to);
 
 private:
     struct Param { std::string section; const char* key; float* value; const char* comment; };

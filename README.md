@@ -1,6 +1,19 @@
 # Onion Slasher
 
-A duel of two axe-wielding beets (C++ / raylib 6.2). The player fights an AI-controlled training dummy.
+An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / raylib 6.2). The player controls the onion, the AI controls the enemy – once defeated, a new one rises from the ground, picked at random: the pumpkin, the beet or the beet with a cigar.
+
+## Models
+
+| File in `assets/` | What |
+|---|---|
+| `cebula_gracz.glb` | player (onion, starts with the sword) |
+| `dynia.glb` | enemy variant: pumpkin + baseball bat |
+| `burak_reworked.glb` | enemy variant: beet + axe |
+| `burak_cygaro.glb` | enemy variant: beet with glasses and cigar + axe |
+| `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, and their settings |
+| `burak.glb` | old beet model (unused for now) |
+
+All characters share the beet's skeleton and animations. The weapon is attached to the `bron` bone (`siekiera` in `burak.glb`); each weapon is a single file with its grip at (0,0,0) that fits every character. The models are exported by the Blender add-on `blender_plugins/claude_workdir/addons/claude_onionslasher_export.py` (N panel > OnionSlasher).
 
 *[Wersja polska](README.pl.md)*
 
@@ -15,6 +28,7 @@ A duel of two axe-wielding beets (C++ / raylib 6.2). The player fights an AI-con
 | Dodge | Ctrl / C | Circle / B |
 | Attack (2× = combo) | LMB | Square / R1 |
 | Block (pressed just in time = parry) | RMB (hold) | L1 (hold) |
+| Switch weapon (not mid-swing) | E = next, 1–5 = pick one | Triangle / Y |
 | Lock on enemy | Q / middle button (hold) | L2 (hold) |
 | Zoom | mouse wheel | D-pad up / down |
 | Language | L | Share / Select |
@@ -26,6 +40,14 @@ The game asks for the language (Polish / English) at start and remembers the cho
 ## Settings
 
 All numbers (speeds, health, stamina, focus, AI, parry…) live in [assets/ustawienia.ini](assets/ustawienia.ini). Change a value and press **F5** in game – no rebuild needed.
+
+### Weapons
+
+The list lives in [assets/bronie/bronie.ini](assets/bronie/bronie.ini): damage, speed, reach, stamina cost and scale of each weapon (F5 works here too). Enemies use the same weapons. To add one:
+
+1. model it in Blender in the `BRONIE` collection (grip at (0,0,0), length +Z, blade -Y),
+2. export it to `assets/bronie/` (`blender_plugins/claude_workdir/tools/export_bronie.py`),
+3. add a section to `bronie.ini`. The game code stays unchanged.
 
 ## Building
 
@@ -70,6 +92,6 @@ scripts\emsdk.bat cmake --build build-web --target dist
 scripts\emsdk.bat emrun --no_browser --port 6931 dist\OnionSlasher-web
 ```
 
-On itch.io: *Kind of project* **HTML**, upload `dist/OnionSlasher-web.zip`, tick **This file will be played in the browser**, embed size **1280 × 720** with a fullscreen button.
+On itch.io: *Kind of project* **HTML**, upload `dist/OnionSlasher-web.zip`, tick **This file will be played in the browser**, embed size preferably **1280 × 720** (the game scales to any size, keeping 16:9) with a fullscreen button.
 
 In the browser the mouse is captured after a click ("Click to play"), **Esc** releases it, F5 reloads the page and the language is stored in `localStorage`.

@@ -14,15 +14,15 @@
 #include "Settings.hpp"
 #include "ThirdPersonCamera.hpp"
 #include "ToonShader.hpp"
+#include "Weapons.hpp"
 #include "World.hpp"
 
 namespace {
 constexpr Color ACCENT_COLOR = {255, 200, 40, 255};
 
-// Plik ustawień: najpierw w katalogu projektu (edytujesz go tam), potem obok .exe
-std::string FindSettings()
+// Pliki do edycji (ustawienia, lista broni): najpierw w katalogu projektu (edytujesz je tam), potem obok .exe
+std::string FindEditable(const char* rel)
 {
-    const char* rel = "assets/ustawienia.ini";
     if (FileExists(rel)) return rel;
     return std::string(GetApplicationDirectory()) + rel;
 }
@@ -51,7 +51,8 @@ Strike ResolveStrike(Player& attacker, Player& defender, int& lastSwing, float b
         fx.Add(head, Tr().dodged, SKYBLUE);
         return st;
     }
-    st.result = defender.ReceiveHit(attacker.Position(), attacker.ThreatSide(), breakChance);
+    st.result = defender.ReceiveHit(attacker.Position(), attacker.ThreatSide(), breakChance,
+                                   attacker.CurrentWeapon() ? attacker.CurrentWeapon()->damage : 1.0f);
     switch (st.result) {
         case Player::HitResult::Parried:
             attacker.OnAttackParried();
@@ -124,19 +125,32 @@ int main()
     World world;
     world.Load(toon.Get());
 
-    const std::string glb = FindAsset("assets/burak.glb");
-    const std::string axeGlb = FindAsset("assets/siekiera.glb");
+    // Gracz: cebula w opasce i okularach, startuje z mieczem (poprzedni wygląd: cebula.glb).
+    // Przeciwnik odradza się po pokonaniu, za każdym razem losowo jako:
+    // dynia z kijem baseballowym, burak (nowy wygląd) albo burak z cygarem - obaj z siekierą.
+    // Modele z Blendera mają szkielet i animacje buraka (assets/burak.glb zostaje na później).
+    const std::string playerGlb = FindAsset("assets/cebula_gracz.glb");
+    // Broń jest wspólna dla wszystkich postaci (assets/bronie), więc każdej można dać dowolną.
+    const std::string weaponsPath = FindEditable("assets/bronie/bronie.ini");
+    WeaponList weapons;
+    if (!weapons.Load(weaponsPath, toon.Get())) TraceLog(LOG_ERROR, "Brak broni: %s", weaponsPath.c_str());
+
+    const std::vector<std::pair<std::string, const Weapon*>> enemies = {
+        {FindAsset("assets/dynia.glb"), weapons.Find("kij")},
+        {FindAsset("assets/burak_reworked.glb"), weapons.Find("siekiera")},
+        {FindAsset("assets/burak_cygaro.glb"), weapons.Find("siekiera")},
+    };
 
     Player player;
-    if (!player.Load(glb, axeGlb, toon.Get())) TraceLog(LOG_ERROR, "Brak modelu: %s", glb.c_str());
+    if (!player.Load(playerGlb, weapons.Find("miecz"), toon.Get())) TraceLog(LOG_ERROR, "Brak modelu: %s", playerGlb.c_str());
 
-    Dummy dummy;  // manekin z AI
-    dummy.Load(glb, axeGlb, toon.Get(), {0.0f, 0.0f, 6.0f}, PI);
+    Dummy dummy;  // przeciwnik z AI
+    if (!dummy.Load(enemies, toon.Get(), {0.0f, 0.0f, 6.0f}, PI)) TraceLog(LOG_ERROR, "Brak modeli przeciwnika");
 
     // Ustawienia z pliku (F5 w grze = wczytaj ponownie)
     GameSettings game;
     Settings settings;
-    const std::string settingsPath = FindSettings();
+    const std::string settingsPath = FindEditable("assets/ustawienia.ini");
     settings.LoadAndApply(settingsPath, player, dummy, game);
     player.OnSettingsChanged(true);
     dummy.OnSettingsChanged(true);
@@ -147,6 +161,7 @@ int main()
 
     FloatingTexts fx;
     int playerLastSwing = -1, dummyLastSwing = -1;
+    const Player* dummyBody = &dummy.Body();   // zmiana wariantu -> nowy licznik zamachów
 
     ThirdPersonCamera camera;
     camera.Init(player.Position(), player.Yaw());
@@ -181,6 +196,7 @@ int main()
 
         // F5: wczytaj ponownie plik ustawień (w przeglądarce F5 przeładowuje stronę)
         if (!platform::WEB && IsKeyPressed(KEY_F5)) {
+            weapons.Load(weaponsPath, toon.Get());
             settings.LoadAndApply(settingsPath, player, dummy, game);
             const float growth = std::pow(1.0f + game.winGrowth, (float)wins);  // zachowaj postęp z wygranych
             player.maxHp *= growth;
@@ -192,6 +208,11 @@ int main()
         settingsMsgTime -= realDt;
 
         InputState in = input.Poll(realDt, cursorLocked);
+
+        // Zmiana broni: E / Trójkąt = następna, 1-9 = z listy (nie w trakcie ciosu)
+        const Weapon* pick = in.nextWeapon ? weapons.Next(player.CurrentWeapon()) : weapons.Get(in.weaponSlot);
+        if (pick && pick != player.CurrentWeapon() && player.SetWeapon(pick))
+            fx.Add(Vector3Add(player.Position(), {0.0f, 2.1f, 0.0f}), pick->Name(), RAYWHITE, 24);
 
         // Lock (trzymany L2 / Q / środkowy przycisk): tylko na żywego przeciwnika w zasięgu
         const Vector3 enemyPos = dummy.Body().Position();
@@ -214,6 +235,10 @@ int main()
 
         player.Update(in, camera, dt);
         dummy.Update(player, dt);
+        if (&dummy.Body() != dummyBody) {
+            dummyBody = &dummy.Body();
+            dummyLastSwing = -1;
+        }
 
         // Kolizja między postaciami
         if (player.IsAlive() && dummy.Body().IsAlive()) {
@@ -286,6 +311,9 @@ int main()
         DrawRectangle(18, sy - 2, 264, 14, Fade(BLACK, 0.6f));
         DrawRectangle(20, sy, (int)(260 * player.Stamina() / player.maxStamina), 10, Color{240, 200, 40, 255});
         DrawText(t.stamina, 290, sy - 3, 16, RAYWHITE);
+        // broń gracza
+        if (player.CurrentWeapon())
+            DrawText(TextFormat(t.weaponFmt, player.CurrentWeapon()->Name()), 290, sy - 28, 16, RAYWHITE);
         // skupienie manekina
         DrawText(TextFormat(t.focusFmt, (int)dummy.Focus(), (int)(dummy.BlockBreakChance() * 100.0f + 0.5f)),
                  20, sy + 14, 16, Color{60, 190, 255, 255});
@@ -311,6 +339,7 @@ int main()
 
     dummy.Unload();
     player.Unload();
+    weapons.Unload();
     world.Unload();
     toon.Unload();
     CloseWindow();

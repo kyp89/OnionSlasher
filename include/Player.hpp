@@ -6,16 +6,21 @@
 #include <vector>
 
 #include "AnimPose.hpp"
+#include "Weapons.hpp"
 
 struct InputState;
 class ThirdPersonCamera;
 
-// Burak z siekierą - wspólna klasa dla gracza i przeciwników (przeciwnika steruje AI, patrz Dummy).
+// Postać z bronią (cebula z mieczem, dynia z kijem, burak z siekierą) - wspólna klasa dla gracza
+// i przeciwników (przeciwnika steruje AI, patrz Dummy). Wszystkie modele mają ten sam szkielet
+// i animacje co burak (kopie riga i akcji buraka z Blendera).
 //  - chód 8-kierunkowy (przód / tył / boki, płynnie mieszane), postać patrzy tam, gdzie kamera
 //  - bieg (sprint): postać obraca się w stronę ruchu
 //  - skok, unik (odskok w 4 kierunkach)
 //  - ataki i bloki tylko górną połową ciała (można je robić w ruchu)
-//  - siekiera to osobny model, przypinany co klatkę do kości "siekiera"
+//  - broń to osobny model, przypinany co klatkę do kości "bron" (starszy burak.glb: "siekiera");
+//    pasuje do każdej postaci i można ją zmienić w trakcie gry (SetWeapon, lista w Weapons.hpp)
+//  - po odrodzeniu postać wyłania się spod ziemi (appearTime), w tym czasie nie działa i jest nietykalna
 class Player {
 public:
     // --- strojenie ---
@@ -50,15 +55,20 @@ public:
     float hitStun      = 0.25f;  // s ogłuszenia po zwykłym trafieniu (0 = brak)
     float attackBufferTime = 0.35f;  // atak wciśnięty w trakcie ogłuszenia wykona się zaraz po nim
     float blockRaiseTime = 0.06f;    // s na podniesienie bloku
-    float axeScale     = 1.5f;   // powiększenie siekiery w grze (wokół chwytu)
+    float axeScale     = 1.5f;   // powiększenie broni w grze (wokół chwytu)
+    float appearTime   = 0.8f;   // s wyłaniania się spod ziemi po odrodzeniu (0 = od razu)
 
     // --- perfekcyjna parada (blok wciśnięty tuż przed uderzeniem) ---
     float parryWindow  = 0.15f;  // s od wciśnięcia bloku, w których trafienie = parada
     float parryStun    = 1.0f;   // s ogłuszenia atakującego po sparowaniu
     float parryLockout = 0.4f;   // s po puszczeniu bloku, zanim kolejne wciśnięcie znowu da paradę
 
-    bool Load(const std::string& characterGlb, const std::string& axeGlb, Shader shader);
+    bool Load(const std::string& characterGlb, const Weapon* weapon, Shader shader);
     void Unload();
+
+    // Broń należy do WeaponList (postać jej nie zwalnia). false = nie teraz (w trakcie ciosu, martwy)
+    bool SetWeapon(const Weapon* weapon);
+    const Weapon* CurrentWeapon() const { return weapon_; }
 
     void Update(const InputState& in, const ThirdPersonCamera& cam, float dt);
     void Draw() const;
@@ -80,7 +90,7 @@ public:
     void SetBlockHint(int side) { if (side >= 0) blockHint_ = side; }
     bool TestHit(Vector3 p, float r, bool ignoreDodge = false) const;  // czy punkt trafia w postać
     // breakChance: dodatkowa szansa (0..1) na przełamanie bloku (np. z niskiego skupienia)
-    HitResult ReceiveHit(Vector3 attackerPos, int side, float breakChance = 0.0f);
+    HitResult ReceiveHit(Vector3 attackerPos, int side, float breakChance = 0.0f, float damage = 1.0f);
     void OnAttackBlocked();                           // nasz cios zablokowany -> odbicie
     void OnAttackParried();                           // nasz cios sparowany -> długie ogłuszenie
     // Ile s do wejścia ostrza w fazę obrażeń (-1 = nie atakuje / już po) - dla AI
@@ -122,8 +132,8 @@ private:
     struct AttackInfo { A anim; A next; float cancelTime; float impactTime; float hitStart; float hitEnd; };
 
     Model model_{};
-    Model axe_{};
-    Vector3 axeHeadLocal_{0, 0, 0};
+    const Weapon* weapon_ = nullptr;
+    Matrix weaponXf_ = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // układ broni -> przestrzeń modelu (bieżąca poza)
     ModelAnimation* rawAnims_ = nullptr;
     int rawAnimCount_ = 0;
     AnimLibrary lib_;
@@ -159,7 +169,7 @@ private:
     bool lockOn_ = false;
     Vector3 lockTarget_{0, 0, 0};
     float attackBuffer_ = 0.0f;
-    Matrix axeOffset_ = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // skalowanie siekiery wokół chwytu
+    Matrix weaponGrip_ = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // układ broni -> kość dłoni (ze skalą)
 
     // atak
     bool attacking_ = false;
@@ -184,6 +194,7 @@ private:
     float hp_ = 10.0f;
     bool alive_ = true;
     float deathTime_ = 0.0f;
+    float appear_ = 0.0f;  // s do końca wyłaniania się spod ziemi
     float stun_ = 0.0f;   // s, ogłuszenie po trafieniu / odbiciu
     float flash_ = 0.0f;  // s, czerwony błysk
 
@@ -198,6 +209,8 @@ private:
     std::vector<Transform> global_;
 
     float Seconds(A a) const;
+    float AttackSpeed() const { return weapon_ ? weapon_->speed : 1.0f; }
+    void UpdateWeaponGrip();
     float MaxSpeedScale() const;
     void StartAttack(const AttackInfo& info);
     void UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam, float dt);

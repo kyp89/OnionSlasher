@@ -1,7 +1,10 @@
 #pragma once
 
 #include <raylib.h>
+#include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "Player.hpp"
 #include "ThirdPersonCamera.hpp"
@@ -16,6 +19,8 @@
 //    oraz gdy gracz skutecznie zablokuje lub uniknie jego ciosu. Odnawia się powoli w spokoju.
 //  - oszczędza staminę: nie atakuje, gdy zabrakłoby jej na blok
 //  - ginie po 10 trafieniach (maxHp), po chwili odradza się w punkcie startowym
+//  - może mieć kilka wyglądów (np. dynia, burak, burak z cygarem): przy starcie i każdym
+//    odrodzeniu losuje, który się pojawi. Ustawienia [przeciwnik] dotyczą wszystkich.
 class Dummy {
 public:
     // --- strojenie AI ---
@@ -42,11 +47,17 @@ public:
     float respawnDelay = 4.0f;     // s po śmierci
     float dodgeReactionDelay = 0.5f;  // s: po uniku gracza manekin dopiero po tym czasie obraca się za nim
 
-    bool Load(const std::string& characterGlb, const std::string& axeGlb, Shader shader, Vector3 spawn, float yaw);
+    // Lista wariantów: para (model postaci .glb, broń z WeaponList). Warianty, których nie da się
+    // wczytać, są pomijane; false tylko gdy nie wczytał się żaden.
+    bool Load(const std::vector<std::pair<std::string, const Weapon*>>& variants, Shader shader, Vector3 spawn, float yaw);
+    bool Load(const std::string& characterGlb, const Weapon* weapon, Shader shader, Vector3 spawn, float yaw)
+    {
+        return Load({{characterGlb, weapon}}, shader, spawn, yaw);
+    }
     void Unload();
 
     void Update(const Player& target, float dt);
-    void Draw() const { body_.Draw(); }
+    void Draw() const { Body().Draw(); }
     void DrawLabels(const Camera3D& cam) const;
 
     // --- skupienie (wywołuje logika walki) ---
@@ -59,12 +70,16 @@ public:
     // Po zmianie ustawień (plik ustawienia.ini). reset = pełne wartości (start gry)
     void OnSettingsChanged(bool reset);
 
-    Player& Body() { return body_; }
-    const Player& Body() const { return body_; }
+    Player& Body() { return *bodies_[cur_]; }
+    const Player& Body() const { return *bodies_[cur_]; }
+    int Variant() const { return cur_; }                 // który wariant jest teraz na arenie
+    int VariantCount() const { return (int)bodies_.size(); }
     int Kills() const { return deaths_; }
 
 private:
-    Player body_;
+    std::vector<std::unique_ptr<Player>> bodies_;
+    int cur_ = 0;
+    void PickVariant();   // losuje wariant i stawia go w punkcie startowym
     ThirdPersonCamera view_;  // "kamera" AI: patrzy na gracza, względem niej liczony jest ruch
     Vector3 spawn_{0, 0, 0};
     float spawnYaw_ = 0.0f;

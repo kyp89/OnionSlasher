@@ -16,6 +16,7 @@ struct Strings {
     const char* defeatedRespawn;
     const char* stamina;
     const char* focusFmt;          // %d %d
+    const char* weaponFmt;         // %s
     const char* languageToastFmt;  // %s
     const char* clickToPlay;       // przeglądarka: mysz nieprzechwycona
 

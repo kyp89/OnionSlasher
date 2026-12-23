@@ -43,10 +43,10 @@ namespace {
 const Strings ENGLISH = {
     "English",
     {
-        "WASD - move, Shift - run, Space - jump, Ctrl/C - dodge",
+        "WASD - move, Shift - run, Space - jump, Ctrl/C - dodge, E / 1-9 - weapon",
         "LMB - attack (2x = combo), RMB - block (tap = parry), Q/middle - lock",
         LINE3_EN,
-        "Pad: LS - move, RS - camera, R2/L3 - run, Cross - jump, Circle - dodge",
+        "Pad: LS - move, RS - camera, R2/L3 - run, Cross - jump, Circle - dodge, Triangle - weapon",
         "     Square/R1 - attack, L1 - block, L2 - lock, D-pad - zoom",
         "     Share/Select - language",
     },
@@ -56,6 +56,7 @@ const Strings ENGLISH = {
     "DEFEATED - respawning...",
     "stamina",
     "Dummy focus: %d   (guard break chance: %d%%)",
+    "weapon: %s",
     "Language: %s",
     "Click the game to control the camera with the mouse",
 
@@ -80,10 +81,10 @@ const Strings ENGLISH = {
 const Strings POLISH = {
     "Polski",
     {
-        "WSAD - ruch, Shift - bieg, Spacja - skok, Ctrl/C - unik",
+        "WSAD - ruch, Shift - bieg, Spacja - skok, Ctrl/C - unik, E / 1-9 - bron",
         "LPM - atak (2x = combo), PPM - blok (w pore = parada), Q/srodkowy - lock",
         LINE3_PL,
-        "Pad: L - ruch, P - kamera, R2/L3 - bieg, Krzyzyk - skok, Kolko - unik",
+        "Pad: L - ruch, P - kamera, R2/L3 - bieg, Krzyzyk - skok, Kolko - unik, Trojkat - bron",
         "     Kwadrat/R1 - atak, L1 - blok, L2 - lock, krzyzak - zoom",
         "     Share/Select - jezyk",
     },
@@ -93,6 +94,7 @@ const Strings POLISH = {
     "POKONANY - odrodzenie...",
     "stamina",
     "Skupienie manekina: %d   (szansa przelamania bloku: %d%%)",
+    "bron: %s",
     "Jezyk: %s",
     "Kliknij w gre, aby sterowac kamera mysza",
 

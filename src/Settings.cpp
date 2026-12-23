@@ -56,6 +56,14 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
 }
 } // namespace
 
+void Settings::CopyCharacter(Player& from, Player& to)
+{
+    std::vector<std::pair<const char*, std::pair<float*, const char*>>> a, b;
+    BindCharacter(a, from);
+    BindCharacter(b, to);
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i) *b[i].second.first = *a[i].second.first;
+}
+
 std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSettings& game)
 {
     std::vector<Param> params;
@@ -91,7 +99,7 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     ai("przelamanie_max",        &dummy.maxBlockBreak,      "szansa (0..1) przełamania bloku przy skupieniu 0");
 
     auto g = [&](const char* k, float* v, const char* c) { params.push_back({"gra", k, v, c}); };
-    g("odstep_postaci",   &game.personalSpace,      "m: minimalna odległość między burakami");
+    g("odstep_postaci",   &game.personalSpace,      "m: minimalna odległość między postaciami");
     g("zasieg_locka",     &game.lockRange,          "m");
     g("odrodzenie_gracza",&game.playerRespawnDelay, "s po śmierci gracza");
     g("parada_zatrzymanie",&game.parryHitStop,      "s zatrzymania akcji po paradzie (efekt)");

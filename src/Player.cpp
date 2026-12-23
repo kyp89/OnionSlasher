@@ -39,7 +39,7 @@ float Approach(float v, float target, float step) { return v < target ? std::fmi
 bool StartsWith(const char* s, const char* prefix) { return std::strncmp(s, prefix, std::strlen(prefix)) == 0; }
 } // namespace
 
-bool Player::Load(const std::string& characterGlb, const std::string& axeGlb, Shader shader)
+bool Player::Load(const std::string& characterGlb, const Weapon* weapon, Shader shader)
 {
     model_ = LoadModel(characterGlb.c_str());
     if (model_.meshCount == 0) return false;
@@ -53,20 +53,17 @@ bool Player::Load(const std::string& characterGlb, const std::string& axeGlb, Sh
         if (anim_[a] < 0) TraceLog(LOG_WARNING, "PLAYER: brak animacji '%s'", kNames[a]);
     }
 
-    axe_ = LoadModel(axeGlb.c_str());
-    for (int i = 0; i < axe_.materialCount; ++i) axe_.materials[i].shader = shader;
-    // środek ostrza: górna część siekiery (w przestrzeni modelu, poza spoczynkowa)
-    const BoundingBox bb = GetModelBoundingBox(axe_);
-    axeHeadLocal_ = {(bb.min.x + bb.max.x) * 0.5f, bb.min.y + (bb.max.y - bb.min.y) * 0.8f, (bb.min.z + bb.max.z) * 0.5f};
-
-    axeBone_ = lib_.BoneIndex("siekiera");
+    weapon_ = weapon;
+    axeBone_ = lib_.BoneIndex("bron");                       // cebula, dynia (i kolejne postacie)
+    if (axeBone_ < 0) axeBone_ = lib_.BoneIndex("siekiera"); // starszy burak.glb
     bodyBone_ = lib_.BoneIndex("cialo");
     OnSettingsChanged(true);
 
     upperMask_.assign(lib_.BoneCount(), 0.0f);
     for (int b = 0; b < lib_.BoneCount(); ++b) {
         const char* n = model_.skeleton.bones[b].name;
-        if (StartsWith(n, "ramie") || StartsWith(n, "przedramie") || StartsWith(n, "dlon") || StartsWith(n, "siekiera"))
+        if (StartsWith(n, "ramie") || StartsWith(n, "przedramie") || StartsWith(n, "dlon") || StartsWith(n, "bron") ||
+            StartsWith(n, "siekiera"))
             upperMask_[b] = 1.0f;
     }
 
@@ -82,7 +79,37 @@ void Player::Unload()
     if (rawAnims_) UnloadModelAnimations(rawAnims_, rawAnimCount_);
     rawAnims_ = nullptr;
     UnloadModel(model_);
-    UnloadModel(axe_);
+    weapon_ = nullptr;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Broń
+// ---------------------------------------------------------------------------------------------
+bool Player::SetWeapon(const Weapon* weapon)
+{
+    if (!weapon || !alive_ || attacking_) return false;
+    weapon_ = weapon;
+    UpdateWeaponGrip();
+    return true;
+}
+
+// Chwyt broni (0,0,0) trafia w początek kości dłoni, długość broni (+Y) idzie wzdłuż kości,
+// a ostrze (+Z) możliwie do przodu postaci. Liczone z pozy spoczynkowej, więc działa dla każdej postaci.
+void Player::UpdateWeaponGrip()
+{
+    if (axeBone_ < 0 || !weapon_) return;
+    const Transform& bind = model_.skeleton.bindPose[axeBone_];
+    const Vector3 y = Vector3Normalize(Vector3RotateByQuaternion({0.0f, 1.0f, 0.0f}, bind.rotation));
+    const Vector3 fwd = {0.0f, 0.0f, 1.0f};
+    const Vector3 z = Vector3Normalize(Vector3Subtract(fwd, Vector3Scale(y, Vector3DotProduct(fwd, y))));
+    const Vector3 x = Vector3CrossProduct(y, z);
+    const Vector3 t = bind.translation;
+    const Matrix rest = {x.x, y.x, z.x, t.x,
+                         x.y, y.y, z.y, t.y,
+                         x.z, y.z, z.z, t.z,
+                         0.0f, 0.0f, 0.0f, 1.0f};
+    const float s = axeScale * weapon_->scale;
+    weaponGrip_ = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), rest), MatrixInvert(TransformToMatrix(bind)));
 }
 
 float Player::Seconds(A a) const { return (lib_.Length(anim_[a]) - 1.0f) / kFps; }
@@ -302,7 +329,7 @@ void Player::UpdateAttack(const InputState& in, float dt)
     swingStarted_ = false;
 
     if (in.attack && !jumping_ && !dodging_ && !blocking_) {
-        if (!attacking_ && Spend(attackCost)) {
+        if (!attacking_ && Spend(attackCost * (weapon_ ? weapon_->stamina : 1.0f))) {
             const Vector3 fwd = {std::sin(yaw_), 0.0f, std::cos(yaw_)};
             const Vector3 right = {-std::cos(yaw_), 0.0f, std::sin(yaw_)};
             const float fl = Vector3DotProduct(velocity_, fwd);
@@ -312,14 +339,14 @@ void Player::UpdateAttack(const InputState& in, float dt)
             else if (rl > 0.0f) StartAttack(kRight1);
             else                StartAttack(kLeft1);
         } else if (attacking_ && atk_.next != Count && !comboQueued_) {
-            comboQueued_ = Spend(comboCost);  // combo tylko, jeśli starczy staminy
+            comboQueued_ = Spend(comboCost * (weapon_ ? weapon_->stamina : 1.0f));  // combo tylko, jeśli starczy staminy
         }
     }
 
     if (!attacking_) return;
 
     const float prev = atkTime_;
-    atkTime_ += dt;
+    atkTime_ += dt * AttackSpeed();
     atkFadeIn_ += dt;
     if (prev < atk_.impactTime && atkTime_ >= atk_.impactTime) hitThisFrame_ = true;
     if (prev < atk_.hitStart && atkTime_ >= atk_.hitStart) swingStarted_ = true;
@@ -401,14 +428,14 @@ int Player::ThreatSide() const
 
 bool Player::TestHit(Vector3 p, float r, bool ignoreDodge) const
 {
-    if (!alive_ || (dodging_ && !ignoreDodge)) return false;  // unik = nietykalność
+    if (!alive_ || appear_ > 0.0f || (dodging_ && !ignoreDodge)) return false;  // unik / wyłanianie = nietykalność
     const float dx = p.x - position_.x, dz = p.z - position_.z;
     const float y = p.y - position_.y;
     if (y < hitHeightMin - r || y > hitHeightMax + r) return false;
     return dx * dx + dz * dz <= (hitRadius + r) * (hitRadius + r);
 }
 
-Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakChance)
+Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakChance, float damage)
 {
     if (!alive_) return HitResult::None;
     Vector3 toAttacker = {attackerPos.x - position_.x, 0.0f, attackerPos.z - position_.z};
@@ -439,13 +466,13 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
         blocking_ = false;
     }
 
-    hp_ -= 1.0f;
+    hp_ -= damage;
     flash_ = 0.3f;
     attacking_ = false;
     comboQueued_ = false;
     velocity_.x -= toAttacker.x * 3.0f;  // odrzut
     velocity_.z -= toAttacker.z * 3.0f;
-    if (hp_ <= 0.0f) {
+    if (hp_ <= 0.001f) {  // ułamkowe obrażenia: bez resztek z zaokrągleń
         hp_ = 0.0f;
         alive_ = false;
         deathTime_ = 0.0f;
@@ -466,11 +493,7 @@ void Player::OnAttackBlocked()
 
 void Player::OnSettingsChanged(bool reset)
 {
-    if (axeBone_ >= 0) {  // powiększenie siekiery wokół punktu chwytu (pozycja kości w spoczynku)
-        const Vector3 g = model_.skeleton.bindPose[axeBone_].translation;
-        axeOffset_ = MatrixMultiply(MatrixMultiply(MatrixTranslate(-g.x, -g.y, -g.z), MatrixScale(axeScale, axeScale, axeScale)),
-                                    MatrixTranslate(g.x, g.y, g.z));
-    }
+    UpdateWeaponGrip();  // skala broni mogła się zmienić
     if (reset) { hp_ = maxHp; stamina_ = maxStamina; }
     else { hp_ = std::fmin(hp_, maxHp); stamina_ = std::fmin(stamina_, maxStamina); }
 }
@@ -490,7 +513,7 @@ void Player::OnAttackParried()
 float Player::TimeToHit() const
 {
     if (!attacking_ || atkTime_ > atk_.hitStart) return -1.0f;
-    return atk_.hitStart - atkTime_;
+    return (atk_.hitStart - atkTime_) / AttackSpeed();
 }
 
 void Player::Respawn(Vector3 position, float yaw)
@@ -502,6 +525,7 @@ void Player::Respawn(Vector3 position, float yaw)
     stamina_ = maxStamina;
     alive_ = true;
     deathTime_ = 0.0f;
+    appear_ = appearTime;
     stun_ = flash_ = 0.0f;
     attacking_ = jumping_ = dodging_ = blocking_ = false;
     grounded_ = true;
@@ -599,17 +623,14 @@ void Player::BuildPose()
     one.keyframePoses = &frame;
     UpdateModelAnimation(model_, one, 0.0f);
 
-    if (axeBone_ >= 0) {
-        const Matrix bind = TransformToMatrix(model_.skeleton.bindPose[axeBone_]);
-        const Matrix cur = TransformToMatrix(global_[axeBone_]);
-        axe_.transform = MatrixMultiply(MatrixMultiply(axeOffset_, MatrixInvert(bind)), cur);
-    }
+    if (axeBone_ >= 0) weaponXf_ = MatrixMultiply(weaponGrip_, TransformToMatrix(global_[axeBone_]));
 }
 
 void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float dt)
 {
     flash_ = std::fmax(0.0f, flash_ - dt);
     stun_ = std::fmax(0.0f, stun_ - dt);
+    appear_ = std::fmax(0.0f, appear_ - dt);
 
     // Stamina: odnawia się po chwili bez wysiłku (nie w trakcie ataku / bloku)
     sinceSpend_ += dt;
@@ -620,7 +641,7 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     InputState in = rawIn;
     attackBuffer_ = std::fmax(0.0f, attackBuffer_ - dt);
     if (alive_ && stun_ > 0.0f && rawIn.attack) attackBuffer_ = attackBufferTime;  // zapamiętaj atak z ogłuszenia
-    if (!alive_ || stun_ > 0.0f) in = InputState{};
+    if (!alive_ || stun_ > 0.0f || appear_ > 0.0f) in = InputState{};
     else if (attackBuffer_ > 0.0f && !attacking_) { in.attack = true; attackBuffer_ = 0.0f; }
     if (!alive_) {
         deathTime_ += dt;
@@ -638,7 +659,9 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
 
 Vector3 Player::AxeHeadWorld() const
 {
-    return Vector3Transform(axeHeadLocal_, MatrixMultiply(axe_.transform, WorldMatrix()));
+    if (!weapon_) return position_;
+    const Vector3 p = {weapon_->hitPoint.x, weapon_->hitPoint.y * weapon_->reach, weapon_->hitPoint.z};
+    return Vector3Transform(p, MatrixMultiply(weaponXf_, WorldMatrix()));
 }
 
 std::string Player::DebugState() const
@@ -680,15 +703,18 @@ void Player::Draw() const
     const Color c = {(unsigned char)tint.r,
                      (unsigned char)(tint.g * (1.0f - 0.75f * f)),
                      (unsigned char)(tint.b * (1.0f - 0.75f * f)), 255};
-    const Vector3 pos = {position_.x, position_.y - sink, position_.z};
+    // Odrodzenie: wyłania się spod ziemi (szybko na początku, łagodnie na końcu)
+    const float a = (appearTime > 0.0f) ? Saturate(appear_ / appearTime) : 0.0f;
+    const float rise = a * a * 2.2f;
+    const Vector3 pos = {position_.x, position_.y - sink - rise, position_.z};
     const Vector3 s = {modelScale, modelScale, modelScale};
 
     Model m = model_;
     m.transform = tilt;
     DrawModelEx(m, pos, {0.0f, 1.0f, 0.0f}, yaw_ * RAD2DEG, s, c);
-    if (axeBone_ >= 0) {
-        Model a = axe_;
-        a.transform = MatrixMultiply(axe_.transform, tilt);
+    if (axeBone_ >= 0 && weapon_) {
+        Model a = weapon_->model;
+        a.transform = MatrixMultiply(weaponXf_, tilt);
         DrawModelEx(a, pos, {0.0f, 1.0f, 0.0f}, yaw_ * RAD2DEG, s, WHITE);
     }
 }

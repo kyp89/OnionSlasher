@@ -36,6 +36,8 @@ InputState GameInput::Poll(float dt, bool mouseCaptured)
     in.jump = IsKeyPressed(KEY_SPACE);
     in.dodge = IsKeyPressed(KEY_LEFT_CONTROL) || IsKeyPressed(KEY_C);
     in.lock = IsKeyDown(KEY_Q);
+    in.nextWeapon = IsKeyPressed(KEY_E);
+    for (int i = 0; i < 9; ++i) if (IsKeyPressed(KEY_ONE + i)) in.weaponSlot = i;
 
     // --- Mysz (tylko gdy przechwycona; pad działa zawsze) ---
     const platform::MouseFrame mouse = platform::PollMouse();
@@ -85,6 +87,9 @@ InputState GameInput::Poll(float dt, bool mouseCaptured)
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) in.jump = true;
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_LEFT) ||
             IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) in.attack = true;
+
+        // Następna broń: Trójkąt
+        if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_UP)) in.nextWeapon = true;
 
         // Zoom: krzyżak góra / dół
         if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_UP))   in.zoom += 4.0f * dt;

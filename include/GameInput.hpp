@@ -13,6 +13,8 @@ struct InputState {
     bool dodge = false;         // wciśnięty w tej klatce
     bool block = false;         // trzymany
     bool lock = false;          // trzymany: lock na przeciwniku
+    bool nextWeapon = false;    // wciśnięty w tej klatce: następna broń
+    int weaponSlot = -1;        // 0..8 = wybrana broń z listy (klawisze 1-9), -1 = brak
     Vector2 aimMouse{0.0f, 0.0f};  // ruch myszy w tej klatce (piksele, y w górę)
     Vector2 aimStick{0.0f, 0.0f};  // prawa gałka (y w górę)
     bool aimStickActive = false;

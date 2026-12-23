@@ -38,6 +38,7 @@ add_executable(OnionSlasher
     src/Settings.cpp
     src/ThirdPersonCamera.cpp
     src/ToonShader.cpp
+    src/Weapons.cpp
     src/World.cpp
 )
 

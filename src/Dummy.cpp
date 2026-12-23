@@ -2,28 +2,54 @@
 
 #include "GameInput.hpp"
 #include "Lang.hpp"
+#include "Settings.hpp"
 
 #include <raymath.h>
 #include <cmath>
 
-bool Dummy::Load(const std::string& characterGlb, const std::string& axeGlb, Shader shader, Vector3 spawn, float yaw)
+bool Dummy::Load(const std::vector<std::pair<std::string, const Weapon*>>& variants, Shader shader, Vector3 spawn, float yaw)
 {
-    body_.tint = Color{185, 200, 255, 255};  // lekko niebieskawy, żeby odróżnić od gracza
-    body_.maxStamina = 50.0f;                // przeciwnik ma połowę staminy gracza
-    if (!body_.Load(characterGlb, axeGlb, shader)) return false;
+    bodies_.clear();
+    for (const auto& v : variants) {
+        auto body = std::make_unique<Player>();
+        body->tint = WHITE;                  // postacie z Blendera mają własny wygląd - bez zabarwienia
+        body->maxStamina = 50.0f;            // przeciwnik ma połowę staminy gracza
+        if (!body->Load(v.first, v.second, shader)) {
+            TraceLog(LOG_WARNING, "Przeciwnik: pomijam wariant %s", v.first.c_str());
+            continue;
+        }
+        bodies_.push_back(std::move(body));
+    }
+    if (bodies_.empty()) {
+        bodies_.push_back(std::make_unique<Player>());  // pusty, żeby Body() zawsze było poprawne
+        return false;
+    }
     focus_ = maxFocus;
     spawn_ = spawn;
     spawnYaw_ = yaw;
-    body_.Respawn(spawn, yaw);
-    view_.yaw = yaw;
+    PickVariant();
     return true;
 }
 
-void Dummy::Unload() { body_.Unload(); }
+void Dummy::PickVariant()
+{
+    cur_ = GetRandomValue(0, (int)bodies_.size() - 1);
+    Body().Respawn(spawn_, spawnYaw_);
+    view_.yaw = spawnYaw_;
+}
+
+void Dummy::Unload()
+{
+    for (auto& b : bodies_) b->Unload();
+}
 
 void Dummy::OnSettingsChanged(bool reset)
 {
-    body_.OnSettingsChanged(reset);
+    // plik ustawień trafia do aktywnego wariantu - przepisz te same wartości pozostałym
+    for (auto& b : bodies_) {
+        if (b.get() != &Body()) Settings::CopyCharacter(Body(), *b);
+        b->OnSettingsChanged(reset);
+    }
     focus_ = reset ? maxFocus : std::fmin(focus_, maxFocus);
 }
 
@@ -37,7 +63,7 @@ float Dummy::LoseFocus(float amount)
 
 float Dummy::OnPlayerAttack(int family)
 {
-    if (family < 0 || !body_.IsAlive()) return 0.0f;
+    if (family < 0 || !Body().IsAlive()) return 0.0f;
     float loss;
     if (family == lastFamily_) {
         loss = focusLossRepeat;  // przewidywalne -> mały spadek
@@ -52,13 +78,13 @@ float Dummy::OnPlayerAttack(int family)
 
 float Dummy::OnPlayerParried()
 {
-    if (!body_.IsAlive()) return 0.0f;
+    if (!Body().IsAlive()) return 0.0f;
     return LoseFocus(focusLossParried);
 }
 
 float Dummy::OnPlayerDefended()
 {
-    if (!body_.IsAlive()) return 0.0f;
+    if (!Body().IsAlive()) return 0.0f;
     return LoseFocus(focusLossDefended);
 }
 
@@ -71,20 +97,20 @@ void Dummy::Update(const Player& target, float dt)
     if (sinceFocusLoss_ >= focusRegenDelay) focus_ = std::fmin(maxFocus, focus_ + focusRegen * dt);
 
     // --- śmierć / odrodzenie ---
-    if (!body_.IsAlive()) {
-        if (body_.DeathTime() >= respawnDelay) {
+    if (!Body().IsAlive()) {
+        if (Body().DeathTime() >= respawnDelay) {
             ++deaths_;
-            body_.Respawn(spawn_, spawnYaw_);
+            PickVariant();                   // losowo: dynia, burak, burak z cygarem...
             attackCooldown_ = 1.5f;
             focus_ = maxFocus;
             lastFamily_ = -1;
             varietyStreak_ = 0;
         }
-        body_.Update(in, view_, dt);
+        Body().Update(in, view_, dt);
         return;
     }
 
-    const Vector3 me = body_.Position();
+    const Vector3 me = Body().Position();
     const Vector3 tp = target.Position();
     Vector3 to = {tp.x - me.x, 0.0f, tp.z - me.z};
     const float dist = Vector3Length(to);
@@ -96,7 +122,7 @@ void Dummy::Update(const Player& target, float dt)
 
     if (!target.IsAlive()) {  // gracz leży - stój i czekaj
         holdBlock_ = false;
-        body_.Update(in, view_, dt);
+        Body().Update(in, view_, dt);
         return;
     }
 
@@ -106,9 +132,9 @@ void Dummy::Update(const Player& target, float dt)
         decidedSwing_ = target.SwingId();
         // szanse obrony zależą od skupienia; bez staminy na blok zostaje tylko unik
         const float f = focus_ / maxFocus;
-        const float pBlock = (body_.Stamina() >= body_.blockHitCost) ? blockChanceMax * f : 0.0f;
+        const float pBlock = (Body().Stamina() >= Body().blockHitCost) ? blockChanceMax * f : 0.0f;
         float pDodge = dodgeChanceMax * f + ((pBlock == 0.0f) ? blockChanceMax * f * 0.5f : 0.0f);
-        if (body_.Stamina() < body_.dodgeCost) pDodge = 0.0f;  // bez staminy nie odskoczy
+        if (Body().Stamina() < Body().dodgeCost) pDodge = 0.0f;  // bez staminy nie odskoczy
         const float roll = (float)GetRandomValue(0, 9999) / 100.0f;
         holdBlock_ = roll < pBlock;
         pendingDodge_ = !holdBlock_ && roll < pBlock + pDodge;
@@ -121,7 +147,7 @@ void Dummy::Update(const Player& target, float dt)
         // parada: wciśnij blok dopiero tuż przed wejściem ostrza w fazę obrażeń
         const float tth = target.TimeToHit();
         in.block = !parryPlan_ || (tth >= 0.0f && tth <= 0.08f) || tth < 0.0f;
-        body_.SetBlockHint(threat);  // auto-dobór strony bloku
+        Body().SetBlockHint(threat);  // auto-dobór strony bloku
     } else if (pendingDodge_) {
         in.dodge = true;
         in.move = {strafeDir_ * 0.7f, -0.7f};  // odskok w tył i trochę w bok
@@ -142,8 +168,8 @@ void Dummy::Update(const Player& target, float dt)
             in.move = {0.0f, -1.0f};
         } else {
             in.move = {strafeDir_ * 0.8f, 0.0f};  // krąży wokół gracza
-            const bool enoughStamina = body_.Stamina() >= body_.attackCost + staminaReserve;
-            if (attackCooldown_ <= 0.0f && !body_.IsAttacking() && enoughStamina) {
+            const bool enoughStamina = Body().Stamina() >= Body().attackCost + staminaReserve;
+            if (attackCooldown_ <= 0.0f && !Body().IsAttacking() && enoughStamina) {
                 in.attack = true;
                 attackCooldown_ = Rand(attackCooldownMin, attackCooldownMax);
                 comboTimer_ = ((float)GetRandomValue(1, 100) <= comboChance) ? 0.25f : -1.0f;
@@ -155,12 +181,12 @@ void Dummy::Update(const Player& target, float dt)
         }
     }
 
-    body_.Update(in, view_, dt);
+    Body().Update(in, view_, dt);
 }
 
 void Dummy::DrawLabels(const Camera3D& cam) const
 {
-    const Vector3 p = body_.Position();
+    const Vector3 p = Body().Position();
     const Vector3 head = {p.x, p.y + 2.3f, p.z};
     if (Vector3DotProduct(Vector3Subtract(head, cam.position), Vector3Subtract(cam.target, cam.position)) <= 0.0f) return;
 
@@ -170,7 +196,7 @@ void Dummy::DrawLabels(const Camera3D& cam) const
 
     // paski: życie, stamina, skupienie
     const int w = 90, h = 7;
-    const float fr[3] = {body_.Hp() / body_.maxHp, body_.Stamina() / body_.maxStamina, focus_ / maxFocus};
+    const float fr[3] = {Body().Hp() / Body().maxHp, Body().Stamina() / Body().maxStamina, focus_ / maxFocus};
     const Color col[3] = {RED, Color{240, 200, 40, 255}, Color{60, 190, 255, 255}};
     for (int i = 0; i < 3; ++i) {
         const int y = (int)s.y + i * (h + 3);

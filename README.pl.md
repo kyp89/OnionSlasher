@@ -1,6 +1,19 @@
 # Onion Slasher
 
-Pojedynek dwóch buraków z siekierami (C++ / raylib 6.2). Gracz walczy z manekinem sterowanym przez AI.
+Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). Gracz steruje cebulą, przeciwnikiem steruje AI – po pokonaniu spod ziemi wyłania się nowy, losowo: dynia, burak albo burak z cygarem.
+
+## Modele
+
+| Plik w `assets/` | Co to |
+|---|---|
+| `cebula_gracz.glb` | gracz (startuje z mieczem) |
+| `dynia.glb` | przeciwnik (wariant): dynia z kijem |
+| `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
+| `burak_cygaro.glb` | przeciwnik (wariant): burak w okularach z cygarem, z siekierą |
+| `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka i ich ustawienia |
+| `burak.glb` | stary model buraka (na razie nieużywany) |
+
+Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypinana do kości `bron` (w `burak.glb`: `siekiera`). Każda broń to jeden plik z chwytem w punkcie (0,0,0), który pasuje do każdej postaci. Modele eksportuje dodatek Blendera `blender_plugins/claude_workdir/addons/claude_onionslasher_export.py` (panel N > OnionSlasher).
 
 *[English version](README.md)*
 
@@ -15,6 +28,7 @@ Pojedynek dwóch buraków z siekierami (C++ / raylib 6.2). Gracz walczy z maneki
 | Unik (odskok) | Ctrl / C | Kółko / B |
 | Atak (2× = combo) | LPM | Kwadrat / R1 |
 | Blok (wciśnięty w porę = parada) | PPM (trzymany) | L1 (trzymany) |
+| Zmiana broni (nie w trakcie ciosu) | E = następna, 1–5 = konkretna | Trójkąt / Y |
 | Lock na przeciwniku | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
 | Zoom | kółko myszy | krzyżak góra / dół |
 | Język | L | Share / Select |
@@ -26,6 +40,14 @@ Na starcie gra pyta o język (polski / angielski). Wybór jest zapamiętywany.
 ## Ustawienia
 
 Wszystkie liczby (prędkości, życie, stamina, skupienie, AI, parada…) są w [assets/ustawienia.ini](assets/ustawienia.ini). Zmień wartość i wciśnij **F5** w grze – bez kompilacji.
+
+### Bronie
+
+Lista jest w [assets/bronie/bronie.ini](assets/bronie/bronie.ini): obrażenia, szybkość, zasięg, koszt staminy i skala każdej broni (też działa F5). Przeciwnicy używają tych samych broni. Nowa broń:
+
+1. model w Blenderze w kolekcji `BRONIE` (chwyt w (0,0,0), długość +Z, ostrze -Y),
+2. eksport do `assets/bronie/` (`blender_plugins/claude_workdir/tools/export_bronie.py`),
+3. nowa sekcja w `bronie.ini`. Kod gry zostaje bez zmian.
 
 ## Budowanie
 
@@ -88,7 +110,7 @@ Ostatnie polecenie udostępnia grę pod http://localhost:6931 (przeglądarka nie
 
 1. *Create new project* → *Kind of project*: **HTML**.
 2. Wgraj `dist/OnionSlasher-web.zip` i zaznacz **This file will be played in the browser**.
-3. *Embed options*: rozmiar **1280 × 720**, włącz przycisk pełnego ekranu.
+3. *Embed options*: najlepiej rozmiar **1280 × 720** (gra skaluje się do każdego rozmiaru w proporcji 16:9) i przycisk pełnego ekranu.
 4. Opcjonalnie wgraj `dist/OnionSlasher-windows.zip` jako wersję do pobrania.
 
 ### Różnice w przeglądarce

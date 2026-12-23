@@ -16,11 +16,12 @@
             align-items: center;
             justify-content: center;
         }
-        /* Stały rozmiar jak okno gry (1280 x 720) - na itch.io ustaw taki sam rozmiar osadzenia */
+        /* Gra renderuje w 1280 x 720, a obraz skaluje się do okna (np. osadzenia na itch.io)
+           z zachowaniem proporcji 16:9 - bez przycinania, przy dowolnym rozmiarze */
         canvas {
             display: block;
-            width: 1280px;
-            height: 720px;
+            width: min(100vw, calc(100vh * 16 / 9));
+            height: min(100vh, calc(100vw * 9 / 16));
             outline: none;
             background: #161e16;
         }

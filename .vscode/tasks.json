@@ -177,8 +177,9 @@
                     "regexp": "^__never_matches__$"
                 },
                 "background": {
-                    "activeBegins": "^Web server root directory",
-                    "activeEnds": "^Now listening at"
+                    "activeOnStart": true,
+                    "beginsPattern": "Web server root directory",
+                    "endsPattern": "Now listening at"
                 }
             }
         },
