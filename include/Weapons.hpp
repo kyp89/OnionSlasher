@@ -17,8 +17,28 @@ struct Weapon {
     float reach   = 1.0f;       // zasięg: 1 = tyle, na ile wygląda model, 1.2 = o 20% dalej
     float stamina = 1.0f;       // mnożnik kosztu ciosu w staminie
     float scale   = 1.0f;       // mnożnik wielkości modelu
+    float focus   = 1.0f;       // mnożnik skupienia, które cios odbiera przeciwnikowi
+    float twoHandsOnly = 0.0f;  // 1 = zawsze oburącz: karabin, strzelba, a z białych kilof, łopata i młot
+    Vector3 offHand{0, 0, 0};   // gdzie trzyma druga dłoń (bez wpisu: liczone z modelu)
+    bool hasOffHand = false;
+    // Biała broń dwuręczna: blok bronią trzymaną w jednej ręce jej nie zatrzymuje
+    bool IsHeavy() const { return !firearm && twoHandsOnly > 0.0f; }
     Model model{};
     Vector3 hitPoint{0, 0, 0};  // środek ostrza w układzie broni (liczony z modelu)
+
+    // --- broń palna (rodzaj = palna): chwyt w (0,0,0), lufa w +Z, góra broni w +Y ---
+    bool firearm = false;
+    float automatic = 0.0f;     // 1 = strzela, dopóki trzymasz atak
+    float pellets = 1.0f;       // śrut: kule w jednym strzale, każda losuje trafienie osobno
+    float shotPause = 0.4f;     // s między strzałami, dzielone przez tempo ataku postaci
+    float shotRange = 30.0f;    // m
+    float shotStun = 0.12f;     // s ogłuszenia trafionego
+    float magazine = 0.0f;      // pojemność magazynka, 0 = bez amunicji i przeładowania
+    float ammo = 0.0f;          // naboje na jedną rundę, razem z załadowanymi
+    float reloadTime = 1.5f;    // s: wymiana magazynka albo włożenie jednego naboju
+    float singleRounds = 0.0f;  // 1 = ładowana po jednym naboju (strzelba), strzał przerywa ładowanie
+    Vector3 muzzle{0, 0, 0};    // wylot lufy w układzie broni (bez wpisu: liczony z modelu)
+    bool hasMuzzle = false;
 
     const char* Name() const;   // w bieżącym języku
 };

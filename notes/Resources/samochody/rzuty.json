@@ -1,0 +1,38 @@
+{
+ "polonez/bok": {
+  "szer_mm": 4474,
+  "wys_mm": 1550,
+  "lewy_mm": -2145
+ },
+ "polonez/przod": {
+  "szer_mm": 1921,
+  "wys_mm": 1474,
+  "lewy_mm": -949
+ },
+ "polonez/tyl": {
+  "szer_mm": 1929,
+  "wys_mm": 1506,
+  "lewy_mm": -960
+ },
+ "maluch/bok": {
+  "szer_mm": 3195,
+  "wys_mm": 1388,
+  "lewy_mm": -1528
+ },
+ "maluch/tyl": {
+  "szer_mm": 1529,
+  "wys_mm": 1380,
+  "lewy_mm": -782
+ },
+ "maluch/przod_chrom": {
+  "szer_mm": 1441,
+  "wys_mm": 1369,
+  "lewy_mm": -722
+ },
+ "polonez/gora_1978": {
+  "szer_mm": 1721,
+  "wys_mm": 4323,
+  "lewy_mm": -842,
+  "dol_mm": -2009
+ }
+}

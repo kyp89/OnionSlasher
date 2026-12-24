@@ -24,11 +24,41 @@ Vector3 ThirdPersonCamera::Right() const
     return {-std::cos(yaw), 0.0f, std::sin(yaw)};
 }
 
+void ThirdPersonCamera::SetAim(bool on)
+{
+    if (on && !aiming_ && !restoring_) restPitch_ = pitch;
+    if (on != aiming_) restoring_ = !on;
+    aiming_ = on;
+}
+
+void ThirdPersonCamera::TurnTo(Vector3 point, float k)
+{
+    // ramię przesuwa się razem z obrotem, więc kierunek dochodzi do celu w kilku krokach
+    float wantYaw = yaw, wantPitch = pitch;
+    for (int i = 0; i < 4; ++i) {
+        const Vector3 right = {-std::cos(wantYaw), 0.0f, std::sin(wantYaw)};
+        const Vector3 pivot = Vector3Add(smoothTarget_, Vector3Scale(right, aimShoulder * shoulderRoom + shoulderOffset));
+        const Vector3 d = Vector3Subtract(point, pivot);
+        wantYaw = std::atan2(d.x, d.z);
+        wantPitch = -std::atan2(d.y, std::hypot(d.x, d.z));
+    }
+    yaw += std::remainder(wantYaw - yaw, 2.0f * PI) * k;
+    pitch += (wantPitch - pitch) * k;
+}
+
 void ThirdPersonCamera::Update(Vector3 targetPos, Vector2 lookDelta, float zoom, float dt)
 {
     yaw   += lookDelta.x;
-    pitch  = Clamp(pitch + lookDelta.y, minPitch, maxPitch);
-    distance = Clamp(distance - zoom * 0.6f, minDistance, maxDistance);
+    aimW_ += ((aiming_ ? 1.0f : 0.0f) - aimW_) * (1.0f - std::exp(-aimSharpness * dt));
+    if (lookDelta.y != 0.0f) restoring_ = false;
+    if (restoring_) {
+        pitch += (restPitch_ - pitch) * (1.0f - std::exp(-aimSharpness * dt));
+        if (std::fabs(restPitch_ - pitch) < 0.01f) restoring_ = false;
+    }
+    pitch  = Clamp(pitch + lookDelta.y, Lerp(minPitch, aimMinPitch, aimW_), maxPitch);
+    if (!aiming_) distance = Clamp(distance - zoom * 0.6f, minDistance, maxDistance);
+    const float back = Lerp(distance, aimDistance, aimW_);
+    cam_.fovy = Lerp(55.0f, aimFov, aimW_);
 
     // Wygładzone podążanie za postacią (niezależne od FPS)
     const Vector3 desiredTarget = Vector3Add(targetPos, {0.0f, targetHeight, 0.0f});
@@ -37,11 +67,11 @@ void ThirdPersonCamera::Update(Vector3 targetPos, Vector2 lookDelta, float zoom,
 
     const Vector3 fwd = Forward();
     const Vector3 offset = {
-        -fwd.x * std::cos(pitch) * distance,
-         std::sin(pitch) * distance,
-        -fwd.z * std::cos(pitch) * distance
+        -fwd.x * std::cos(pitch) * back,
+         std::sin(pitch) * back,
+        -fwd.z * std::cos(pitch) * back
     };
-    const Vector3 shoulder = Vector3Scale(Right(), shoulderOffset);
+    const Vector3 shoulder = Vector3Scale(Right(), shoulderOffset + aimShoulder * shoulderRoom * aimW_);
 
     cam_.target   = Vector3Add(smoothTarget_, shoulder);
     cam_.position = Vector3Add(cam_.target, offset);

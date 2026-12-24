@@ -11,7 +11,7 @@
 
 namespace {
 constexpr int kVersion = 1;             // format uklad.mapa, taki sam numer zapisuje dodatek
-constexpr float kDrawDistance = 95.0f;  // m, dalej wszystko zakrywa mgła (ToonShader::SetFog)
+constexpr float kThinHalf = 1.75f;      // m, połowa szerokości: węższe obiekty kamera omija, budynki ją zatrzymują
 
 Vector2 Add(Vector2 a, Vector2 b) { return {a.x + b.x, a.y + b.y}; }
 Vector2 Sub(Vector2 a, Vector2 b) { return {a.x - b.x, a.y - b.y}; }
@@ -68,6 +68,11 @@ bool GameMap::Load(const std::string& folder, Shader shader)
             int v = 1;
             in >> v;
             next.grass_ = v != 0;
+        } else if (kind == "niebo") {
+            int r = 0, g = 0, b = 0;
+            float start = 0.0f, end = 0.0f;
+            ok = (in >> r >> g >> b >> start >> end) && end > start;
+            if (ok) next.air_ = {{(unsigned char)r, (unsigned char)g, (unsigned char)b, 255}, start, end};
         } else if (kind == "klocek") {
             std::string name;
             in >> name;
@@ -89,6 +94,7 @@ bool GameMap::Load(const std::string& folder, Shader shader)
                 }
             }
             const BoundingBox box = GetModelBoundingBox(b.model);
+            b.box = box;
             b.center = Vector3Scale(Vector3Add(box.min, box.max), 0.5f);
             b.radius = Vector3Distance(box.min, box.max) * 0.5f;
             names[name] = (int)next.blocks_.size();
@@ -104,7 +110,7 @@ bool GameMap::Load(const std::string& folder, Shader shader)
                 const float sy = Vector3Length({m.m4, m.m5, m.m6});
                 const float sz = Vector3Length({m.m8, m.m9, m.m10});
                 next.objects_.push_back({it->second, m, Vector3Transform(b.center, m), b.radius * std::fmax(sx, std::fmax(sy, sz)),
-                                         MatrixDeterminant(m) < 0.0f});
+                                         MatrixDeterminant(m) < 0.0f, 1.0f});
             }
         } else if (kind == "kolizja") {
             std::string shape;
@@ -128,6 +134,19 @@ bool GameMap::Load(const std::string& folder, Shader shader)
         TraceLog(LOG_ERROR, "MAPA: %s nie nadaje sie do gry", path.c_str());
         next.Unload();
         return false;
+    }
+    // Kolizja bez widocznego obiektu w środku (niewidoczna ściana) dalej zatrzymuje kamerę
+    for (Collider& c : next.colliders_) {
+        if ((c.round ? c.half.x : std::fmin(c.half.x, c.half.y)) > kThinHalf) continue;
+        const Vector3 middle = {c.c.x, (c.y0 + c.y1) * 0.5f, c.c.y};
+        for (const Object& o : next.objects_) {
+            const Vector3 p = Vector3Transform(middle, MatrixInvert(o.transform));
+            const BoundingBox& box = next.blocks_[o.block].box;
+            if (CheckCollisionBoxSphere({Vector3SubtractValue(box.min, 0.05f), Vector3AddValue(box.max, 0.05f)}, p, 0.0f)) {
+                c.thin = true;
+                break;
+            }
+        }
     }
     // te same klocki obok siebie: mniej przełączania materiałów
     std::stable_sort(next.objects_.begin(), next.objects_.end(), [](const Object& a, const Object& b) { return a.block < b.block; });
@@ -165,19 +184,83 @@ void GameMap::Draw(const Camera3D& cam, float aspect) const
     for (const Object& o : objects_) {
         const Vector3 d = Vector3Subtract(o.center, cam.position);
         const float z = Vector3DotProduct(d, fwd);
-        if (z < -o.radius || Vector3Length(d) - o.radius > kDrawDistance) continue;
+        if (z < -o.radius || Vector3Length(d) - o.radius > air_.fogEnd) continue;  // dalej wszystko zakrywa mgła
         if (std::fabs(Vector3DotProduct(d, right)) - z * th > o.radius * ch) continue;
         if (std::fabs(Vector3DotProduct(d, up)) - z * tv > o.radius * cv) continue;
 
-        if (o.mirrored) {  // odbicie lustrzane odwraca ściany
-            rlDrawRenderBatchActive();
-            rlSetCullFace(RL_CULL_FACE_FRONT);
-        }
-        const Model& m = blocks_[o.block].model;
-        for (int i = 0; i < m.meshCount; ++i) DrawMesh(m.meshes[i], m.materials[m.meshMaterial[i]], o.transform);
-        if (o.mirrored) rlSetCullFace(RL_CULL_FACE_BACK);
         ++drawn_;
+        if (o.opacity >= 1.0f) DrawObject(o);  // reszta w DrawSeeThrough
     }
+}
+
+void GameMap::DrawObject(const Object& o) const
+{
+    if (o.mirrored) {  // odbicie lustrzane odwraca ściany
+        rlDrawRenderBatchActive();
+        rlSetCullFace(RL_CULL_FACE_FRONT);
+    }
+    const Model& m = blocks_[o.block].model;
+    for (int i = 0; i < m.meshCount; ++i) {
+        const Material& mat = m.materials[m.meshMaterial[i]];
+        Color& color = mat.maps[MATERIAL_MAP_DIFFUSE].color;
+        const Color full = color;
+        color.a = (unsigned char)((float)full.a * o.opacity);
+        DrawMesh(m.meshes[i], mat, o.transform);
+        color = full;  // materiał jest wspólny dla wszystkich kopii klocka
+    }
+    if (o.mirrored) rlSetCullFace(RL_CULL_FACE_BACK);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Przezroczystość obiektów zasłaniających gracza
+// ---------------------------------------------------------------------------------------------
+bool GameMap::Hides(const Object& o, const seethrough::Sight& sight) const
+{
+    bool close = false;  // tanie odrzucenie: odcinek mija kulę obiektu
+    for (const Vector3& to : sight.to) {
+        const Vector3 d = Vector3Subtract(to, sight.from);
+        const float t = Clamp(Vector3DotProduct(Vector3Subtract(o.center, sight.from), d) / Vector3LengthSqr(d), 0.0f, 1.0f);
+        if (Vector3Distance(Vector3Add(sight.from, Vector3Scale(d, t)), o.center) < o.radius) { close = true; break; }
+    }
+    if (!close) return false;
+
+    // Trójkąty modelu, a nie kolizje: korona drzewa i daszek kiosku kolizji nie mają
+    const Matrix toLocal = MatrixInvert(o.transform);
+    const Vector3 from = Vector3Transform(sight.from, toLocal);
+    const Model& m = blocks_[o.block].model;
+    for (const Vector3& to : sight.to) {
+        // kierunek bez normalizacji: odległość trafienia to część odcinka (0..1)
+        const Ray ray = {from, Vector3Subtract(Vector3Transform(to, toLocal), from)};
+        const RayCollision box = GetRayCollisionBox(ray, blocks_[o.block].box);
+        if (!box.hit) continue;
+        for (int i = 0; i < m.meshCount; ++i) {
+            const Mesh& mesh = m.meshes[i];
+            const Vector3* v = (const Vector3*)mesh.vertices;
+            for (int k = 0; k < mesh.triangleCount * 3; k += 3) {
+                const RayCollision hit = mesh.indices
+                    ? GetRayCollisionTriangle(ray, v[mesh.indices[k]], v[mesh.indices[k + 1]], v[mesh.indices[k + 2]])
+                    : GetRayCollisionTriangle(ray, v[k], v[k + 1], v[k + 2]);
+                if (hit.hit && hit.distance < 1.0f) return true;
+            }
+        }
+    }
+    return false;
+}
+
+void GameMap::UpdateSeeThrough(const seethrough::Sight& sight, float opacity, float dt)
+{
+    for (Object& o : objects_) o.opacity = seethrough::Step(o.opacity, opacity < 1.0f && Hides(o, sight), opacity, dt);
+}
+
+void GameMap::DrawSeeThrough(const Camera3D& cam) const
+{
+    std::vector<const Object*> list;
+    for (const Object& o : objects_)
+        if (o.opacity < 1.0f) list.push_back(&o);
+    std::sort(list.begin(), list.end(), [&](const Object* a, const Object* b) {
+        return Vector3DistanceSqr(a->center, cam.position) > Vector3DistanceSqr(b->center, cam.position);
+    });
+    for (const Object* o : list) seethrough::Draw([&] { DrawObject(*o); });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -292,14 +375,26 @@ bool GameMap::Detour(Vector3 from, Vector3 to, Vector3& waypoint) const
     return bestCost >= 0.0f;
 }
 
-float GameMap::CameraClear(Vector3 from, Vector3 to) const
+float GameMap::CameraClear(Vector3 from, Vector3 to, bool seeThrough) const
 {
     float clear = 1.0f, t = 0.0f;
     for (const Collider& c : colliders_) {
+        if (seeThrough && c.thin) continue;
         if (!c.camera || (c.round && c.half.x < 0.45f)) continue;  // cienki słup nie szarpie kamerą
         if (!Hit(c, {from.x, from.z}, {to.x, to.z}, 0.2f, t) || t >= clear) continue;
         const float y = from.y + (to.y - from.y) * t;
         if (y < c.y1 + 0.2f && y > c.y0 - 0.2f) clear = t;  // kamera ponad niską przeszkodą przechodzi
+    }
+    return clear;
+}
+
+float GameMap::ShotClear(Vector3 from, Vector3 to) const
+{
+    float clear = 1.0f, t = 0.0f;
+    for (const Collider& c : colliders_) {
+        if (!Hit(c, {from.x, from.z}, {to.x, to.z}, 0.0f, t) || t >= clear) continue;
+        const float y = from.y + (to.y - from.y) * t;  // nad niską przeszkodą kula przelatuje
+        if (y < c.y1 && y > c.y0) clear = t;
     }
     return clear;
 }

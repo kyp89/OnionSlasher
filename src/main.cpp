@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Audio.hpp"
+#include "ButtonIcons.hpp"
 #include "CharacterMenu.hpp"
 #include "Display.hpp"
 #include "Dummy.hpp"
@@ -17,14 +18,18 @@
 #include "GameSounds.hpp"
 #include "Lang.hpp"
 #include "LanguageMenu.hpp"
+#include "MapMenu.hpp"
 #include "Music.hpp"
 #include "Platform.hpp"
 #include "Player.hpp"
+#include "SeeThrough.hpp"
 #include "Settings.hpp"
 #include "SettingsMenu.hpp"
+#include "Shooting.hpp"
 #include "ThirdPersonCamera.hpp"
 #include "ToonShader.hpp"
 #include "Ui.hpp"
+#include "WeaponWheel.hpp"
 #include "Weapons.hpp"
 #include "World.hpp"
 
@@ -71,7 +76,7 @@ Strike ResolveStrike(Player& attacker, Player& defender, int& lastSwing, float b
         else fx.Add(head, Tr().kicked, ORANGE);
         return st;
     }
-    st.result = defender.ReceiveHit(attacker.Position(), attacker.ThreatSide(), breakChance, attacker.StrikeDamage());
+    st.result = defender.ReceiveHit(attacker.Position(), attacker.ThreatSide(), breakChance, attacker.StrikeDamage(), attacker.IsHeavy());
     sounds::Strike(attacker, defender, defenderVoice, kick, st.result);
     switch (st.result) {
         case Player::HitResult::Parried:
@@ -83,6 +88,7 @@ Strike ResolveStrike(Player& attacker, Player& defender, int& lastSwing, float b
             fx.Add(head, Tr().blocked, YELLOW);
             break;
         case Player::HitResult::GuardBroken: fx.Add(head, Tr().guardBreak, ORANGE, 34); break;
+        case Player::HitResult::Pierced:     fx.Add(head, Tr().blockPierced, ORANGE, 34); break;
         case Player::HitResult::Damaged:     fx.Add(head, Tr().hit, RED); break;
         case Player::HitResult::Killed:      fx.Add(head, Tr().defeated, MAROON, 40); break;
         default: break;
@@ -108,6 +114,45 @@ void DrawLockMarker(const Camera3D& cam, Vector3 target)
     DrawTriangleLines({s.x - 10, s.y - 14 + bob}, {s.x, s.y + bob}, {s.x + 10, s.y - 14 + bob}, BLACK);
 }
 
+// Celownik: na środku ekranu przy celowaniu, bez niego na przeciwniku, do którego poleci strzał.
+// Rozstaw kresek pokazuje celność, żółty = przeciwnik na linii strzału
+void DrawCrosshair(Vector2 p, float accuracy, bool onEnemy)
+{
+    const float gap = 4.0f + (100.0f - accuracy) * 0.16f, len = 9.0f;
+    const Vector2 dirs[4] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (const Vector2& d : dirs) {
+        const Vector2 a = {p.x + d.x * gap, p.y + d.y * gap}, b = {a.x + d.x * len, a.y + d.y * len};
+        DrawLineEx(a, b, 5.0f, Fade(BLACK, 0.6f));
+        DrawLineEx(a, b, 2.5f, onEnemy ? ACCENT_COLOR : WHITE);
+    }
+}
+
+// Prawy dolny róg: naboje w broni / zapas, a w trakcie przeładowania pasek postępu
+void DrawAmmo(const Player& player)
+{
+    const Weapon* gun = player.CurrentWeapon();
+    if (!player.HasGun() || gun->magazine <= 0.0f) return;
+    const Player::Ammo ammo = player.AmmoOf(gun);
+    const int right = ui::Width() - 24, y = ui::Height() - 104, size = 40;
+    const char* reserve = TextFormat(" / %d", ammo.reserve);
+    const int rw = MeasureText(reserve, 24);
+    const Color low = ammo.loaded == 0 ? RED : (float)ammo.loaded <= gun->magazine * 0.25f ? ORANGE : RAYWHITE;
+    const auto text = [](const char* t, int x, int ty, int px, Color c) {  // cień: czytelne też na jasnej ulicy
+        icons::Draw(t, x + 2, ty + 2, px, Fade(BLACK, 0.7f));
+        icons::Draw(t, x, ty, px, c);
+    };
+    text(reserve, right - rw, y + 14, 24, ammo.reserve > 0 ? RAYWHITE : RED);
+    const char* loaded = TextFormat("%d", ammo.loaded);
+    text(loaded, right - rw - MeasureText(loaded, size), y, size, low);
+    const bool hint = !player.IsReloading() && ammo.loaded == 0 && ammo.reserve > 0;
+    const char* label = player.IsReloading() ? Tr().reloading : hint ? Tr().reloadHint : gun->Name();
+    text(label, right - icons::Measure(label, 16), y - 20, 16, player.IsReloading() ? ACCENT_COLOR : hint ? ORANGE : RAYWHITE);
+    if (player.IsReloading()) {
+        DrawRectangle(right - 142, y + 42, 144, 8, Fade(BLACK, 0.6f));
+        DrawRectangle(right - 141, y + 43, (int)(142.0f * player.ReloadProgress()), 6, ACCENT_COLOR);
+    }
+}
+
 void DrawHpBar(int x, int y, int w, int h, float frac, const char* label)
 {
     DrawRectangle(x - 2, y - 2, w + 4, h + 4, Fade(BLACK, 0.6f));
@@ -125,98 +170,71 @@ void DrawLoadingScreen()
     ui::End();
     EndDrawing();
 }
-} // namespace
 
-int main()
-{
-    // W przeglądarce rozmiar ustala strona (web/shell.html), więc okno nie jest skalowalne
-    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | (platform::WEB ? 0 : FLAG_WINDOW_RESIZABLE));
-    InitWindow(1280, 720, "Onion Slasher");
-    display::Init();  // pełny ekran w rozdzielczości monitora albo to, co gracz wybrał w ustawieniach
-    // W przeglądarce tempo klatek wyznacza requestAnimationFrame (platform::NextFrame)
-    SetTargetFPS(platform::WEB ? 0 : 144);
-    SetExitKey(KEY_NULL);  // Esc otwiera menu (SettingsMenu), w którym jest wyjście z gry
-
-    // Dźwięki: lista zdarzeń, pliki i głośności w assets/dzwieki/dzwieki.ini
-    audio::Init();
-    const std::string soundsPath = FindEditable("assets/dzwieki/dzwieki.ini");
-    audio::Load(soundsPath);
-    // Muzyka: listy utworów i głośność w assets/muzyka/muzyka.ini
-    const std::string musicPath = FindEditable("assets/muzyka/muzyka.ini");
-    music::Load(musicPath);
-    music::Play("menu");
-
-    // Wybór języka przed startem gry
-    LoadLanguageSetting();
-    if (!RunLanguageMenu()) {
-        music::Shutdown();
-        audio::Shutdown();
-        CloseWindow();
-        return 0;
-    }
-
-    DrawLoadingScreen();
-
+// Wszystko, co wczytuje się raz i zostaje między rozgrywkami (reset, powrót do menu)
+struct Game {
     ToonShader toon;
-    if (!toon.Load()) TraceLog(LOG_ERROR, "Nie udalo sie skompilowac shadera");
-
-    // Broń jest wspólna dla wszystkich postaci (assets/bronie), więc każdej można dać dowolną.
-    const std::string weaponsPath = FindEditable("assets/bronie/bronie.ini");
     WeaponList weapons;
-    if (!weapons.Load(weaponsPath, toon.Get())) TraceLog(LOG_ERROR, "Brak broni: %s", weaponsPath.c_str());
-
-    // Fizyka bandany, włosów itp. (kości fiz_*, SpringBones.hpp), działa też na ekranie wyboru postaci
-    const std::string physicsPath = FindEditable("assets/fizyka.ini");
-    SpringBones::LoadSettings(physicsPath);
-
-    // Gracz: bohater (cebula w opasce i okularach) albo bohaterka, oboje startują z mieczem.
-    // Bez pliku bohaterki jej miejsce zajmuje poprzednia cebula (cebula.glb).
-    HeroRoster heroes;
-    if (!heroes.Load({FindAsset("assets/cebula_gracz.glb"), FindAsset("assets/cebula_bohaterka.glb")},
-                     FindAsset("assets/cebula.glb"), weapons.Find("miecz"), toon.Get()))
-        TraceLog(LOG_ERROR, "Brak modeli postaci gracza");
-    const int hero = RunCharacterMenu(heroes, toon);
-    if (hero < 0) {
-        heroes.Unload();
-        weapons.Unload();
-        toon.Unload();
-        music::Shutdown();
-        audio::Shutdown();
-        CloseWindow();
-        return 0;
-    }
-    heroes.UnloadExcept(hero);
-    Player& player = heroes[hero];
-    const char* const heroVoice = HeroRoster::Voice(hero);
-
-    DrawLoadingScreen();
+    WeaponWheel wheel;
     World world;
-    world.Load(toon.Get());
-
-    // Mapa z Blendera: wybór w assets/mapy/mapy.ini, pusty = zielona arena (World)
-    const std::string mapsIni = FindEditable("assets/mapy/mapy.ini");
-    const std::string mapsDir = mapsIni.substr(0, mapsIni.find_last_of("/\\") + 1);
     GameMap map;
-    std::string mapName = GameMap::Selected(mapsIni);
-    if (!mapName.empty()) map.Load(mapsDir + mapName, toon.Get());
-    if (map.IsLoaded()) player.Respawn(map.Start().pos, map.Start().yaw);
+    EnemyPool pool;           // przeciwnicy z AI
+    bool arenaLoaded = false; // world i pool: dopiero po pierwszym wyborze mapy
+    bool testInfo = false;    // F1: sterowanie, stan postaci, skupienie, FPS, podpisy przeciwników
+    std::string mapName;      // mapa w grze, "" = zielona arena
+    std::string iniMap;       // "mapa =" z mapy.ini przy ostatnim wczytaniu
+    std::string weaponsPath, physicsPath, soundsPath, musicPath, iconsPath, mapsIni, mapsDir;
+};
+
+// Wczytuje mapę od nowa z pliku. "" = zielona arena (World). Przy błędzie zostaje poprzednia mapa
+void LoadMap(Game& g, const std::string& name)
+{
+    if (name.empty()) g.map.Unload();
+    else if (!g.map.Load(g.mapsDir + name, g.toon.Get())) return;
+    g.mapName = name;
+    const GameMap::Air& air = g.map.Weather();
+    g.toon.SetFog(air.sky, air.fogStart, air.fogEnd);
+}
+
+void LoadArena(Game& g)
+{
+    g.world.Load(g.toon.Get());
 
     // Przeciwnicy przychodzą pulami (EnemyPool): co trzy walki dochodzi jeden więcej, najwyżej sześciu naraz.
     // Każdy wygląd z tej listy może być na arenie tylko raz, więc do sześciu przeciwników potrzeba sześciu wpisów.
     // Modele z Blendera mają szkielet i animacje buraka (assets/burak.glb zostaje na później).
     const std::vector<std::pair<std::string, const Weapon*>> enemies = {
-        {FindAsset("assets/dynia.glb"), weapons.Find("kij")},
-        {FindAsset("assets/burak_reworked.glb"), weapons.Find("siekiera")},
-        {FindAsset("assets/burak_cygaro.glb"), weapons.Find("siekiera")},
-        {FindAsset("assets/burak_zly.glb"), weapons.Find("lom")},
-        {FindAsset("assets/burak_okularnik.glb"), weapons.Find("saperka")},
-        {FindAsset("assets/burak_zaspany.glb"), weapons.Find("miecz")},
+        {FindAsset("assets/dynia.glb"), g.weapons.Find("kij")},
+        {FindAsset("assets/burak_reworked.glb"), g.weapons.Find("siekiera")},
+        {FindAsset("assets/burak_cygaro.glb"), g.weapons.Find("siekiera")},
+        {FindAsset("assets/burak_zly.glb"), g.weapons.Find("lom")},
+        {FindAsset("assets/burak_okularnik.glb"), g.weapons.Find("saperka")},
+        {FindAsset("assets/burak_zaspany.glb"), g.weapons.Find("miecz")},
     };
 
-    EnemyPool pool;  // przeciwnicy z AI
-    pool.SetMap(&map);
-    if (!pool.Load(enemies, toon.Get())) TraceLog(LOG_ERROR, "Brak modeli przeciwnika");
-    if (map.IsLoaded()) pool.Restart(player.Position());
+    g.pool.SetMap(&g.map);
+    if (!g.pool.Load(enemies, g.toon.Get())) TraceLog(LOG_ERROR, "Brak modeli przeciwnika");
+    // Ci przeciwnicy przychodzą czasem z bronią dwuręczną (losowanie przy każdym pojawieniu się)
+    const std::pair<const char*, const char*> heavy[] = {
+        {"assets/burak_cygaro.glb", "mlot"}, {"assets/burak_zly.glb", "kilof"}, {"assets/burak_okularnik.glb", "lopata"}};
+    for (const auto& [glb, id] : heavy) {
+        const Weapon* w = g.weapons.Find(id);
+        if (w && w->id == id) g.pool.AddWeapon(FindAsset(glb), w);
+    }
+    g.arenaLoaded = true;
+}
+
+// Jedna rozgrywka wybraną postacią, od pierwszej walki. Jej stan to zmienne lokalne, więc kolejne wywołanie
+// zaczyna od zera. Zwraca, co gracz wybrał w menu: Restart, MainMenu albo Quit (także zamknięte okno).
+MenuResult Play(Game& g, Player& player, const char* heroVoice)
+{
+    ToonShader& toon = g.toon;
+    WeaponList& weapons = g.weapons;
+    WeaponWheel& wheel = g.wheel;
+    World& world = g.world;
+    GameMap& map = g.map;
+    EnemyPool& pool = g.pool;
+    bool& testInfo = g.testInfo;
 
     // Ustawienia z pliku (F5 w grze = wczytaj ponownie)
     GameSettings game;
@@ -227,13 +245,29 @@ int main()
         pool.SetRules(game.fightsPerExtra, game.maxEnemies);
     };
     loadSettings();
+    const Weapon* const startWeapon = weapons.Find("miecz");
+    const float startHp = player.maxHp, startStamina = player.maxStamina, startRegen = player.staminaRegen;
+    player.Respawn(map.Start().pos, map.Start().yaw);  // pełna amunicja
+    player.SetWeapon(startWeapon);
+    player.SetMeleeTwoHanded(false);
     player.OnSettingsChanged(true);
     pool.OnSettingsChanged(true);
+    pool.StartOver(player.Position());
     float settingsMsgTime = 0.0f;  // komunikat po F5
-    bool testInfo = false;         // F1: sterowanie, stan postaci, skupienie, FPS, podpisy przeciwników
     int wins = 0;             // wygrane pojedynki (każda zwiększa maks. życie)
     float hitStop = 0.0f;     // zatrzymanie akcji po paradzie
     float parryFlash = 0.0f;  // biały błysk ekranu
+
+    Shooting shooting;
+    float gripWait = 0.0f;                 // s, przez które zmiana chwytu czeka na koniec ciosu
+    const Weapon* wantedWeapon = nullptr;  // wybrana w kole, czeka na koniec ciosu
+    float wantedTime = 0.0f;
+    float aimAssist = 0.0f;                // s: początek celowania, kamera obraca się do przeciwnika
+    int assistTarget = -1;
+    int ammoFight = pool.Fight();          // runda, na którą gracz ma amunicję
+    bool ammoRefilled = false;             // uzupełniona już po ostatnim pokonanym
+    Vector2 hipCross{0.0f, 0.0f};          // celownik bez celowania, przesuwa się płynnie między celami
+    bool hipCrossShown = false;
 
     FloatingTexts fx;
     // Ostatni rozliczony zamach, osobno dla każdego przeciwnika (jeden cios gracza może trafić kilku)
@@ -255,7 +289,7 @@ int main()
     // Świat 3D, w rozdzielczości wybranej w ustawieniach. Rysuje go też menu ustawień jako tło.
     auto drawWorld = [&] {
         display::BeginWorld();
-        ClearBackground(SKYBLUE);
+        ClearBackground(map.Weather().sky);
         BeginMode3D(camera.Get());
         if (map.IsLoaded()) {
             if (map.HasGrass()) world.DrawGround(-0.05f);
@@ -265,10 +299,15 @@ int main()
         }
         pool.Draw();
         player.Draw();
+        shooting.Draw();
+        // na końcu, żeby postacie były widoczne przez obiekty, które zasłaniają gracza
+        if (map.IsLoaded()) map.DrawSeeThrough(camera.Get());
+        else world.DrawSeeThrough(camera.Get());
         EndMode3D();
         display::EndWorld();
     };
 
+    MenuResult result = MenuResult::Quit;  // zamknięte okno
     while (platform::NextFrame()) {
         const float realDt = std::fmin(GetFrameTime(), 0.1f);  // po przerwie (np. karta w tle) bez skoku czasu
         // Przeglądarka: mysz nieprzechwycona (start / Esc) -> mysz nie steruje grą do kliknięcia,
@@ -286,7 +325,8 @@ int main()
         const int menuPad = input.ActiveGamepad();
         if (IsKeyPressed(KEY_ESCAPE) || (menuPad >= 0 && IsGamepadButtonPressed(menuPad, GAMEPAD_BUTTON_MIDDLE_RIGHT))) {
             const bool hadCursor = platform::WantsCursorLock();
-            if (!RunSettingsMenu(true, drawWorld)) break;
+            const MenuResult choice = RunSettingsMenu(true, drawWorld);
+            if (choice != MenuResult::Back) { result = choice; break; }
             if (hadCursor) platform::LockCursor();
             menuToast = 0.0f;
             continue;
@@ -315,15 +355,19 @@ int main()
 
         // F5: wczytaj ponownie plik ustawień (w przeglądarce F5 przeładowuje stronę)
         if (!platform::WEB && IsKeyPressed(KEY_F5)) {
-            weapons.Load(weaponsPath, toon.Get());
-            SpringBones::LoadSettings(physicsPath);
-            audio::Load(soundsPath);
-            music::Load(musicPath);
-            const std::string wanted = GameMap::Selected(mapsIni);
-            const bool sameMap = wanted == mapName;
-            if (wanted.empty()) map.Unload(); else map.Load(mapsDir + wanted, toon.Get());
-            mapName = wanted;
-            if (!sameMap) {  // inna mapa: gracz na jej start, przeciwnicy obok
+            weapons.Load(g.weaponsPath, toon.Get());
+            wheel.Build(weapons, toon);
+            SpringBones::LoadSettings(g.physicsPath);
+            audio::Load(g.soundsPath);
+            icons::Load(g.iconsPath);
+            music::Load(g.musicPath);
+            // Zostaje mapa z menu, chyba że w mapy.ini wpisano właśnie inną (np. eksport nowej z Blendera)
+            const std::string ini = GameMap::Selected(g.mapsIni), before = g.mapName;
+            const bool iniChanged = ini != g.iniMap;
+            LoadMap(g, iniChanged ? ini : g.mapName);
+            g.iniMap = ini;
+            if (iniChanged) SaveMapChoice(g.mapName, ini);
+            if (g.mapName != before) {  // inna mapa: gracz na jej start, przeciwnicy obok
                 player.Respawn(map.Start().pos, map.Start().yaw);
                 camera.Init(player.Position(), player.Yaw());
                 pool.Restart(player.Position());
@@ -336,18 +380,66 @@ int main()
         }
         settingsMsgTime -= realDt;
 
-        InputState in = input.Poll(realDt, cursorLocked);
+        InputState in = input.Poll(realDt, cursorLocked, player.HasGun());
+
+        // Koło broni (Trójkąt / F trzymany): gra zwalnia, mysz i lewa gałka wskazują pozycję,
+        // a R1 / R2 / kółko myszy zmienia na niej broń
+        if (const Weapon* chosen = wheel.Update(in, player.CurrentWeapon())) {
+            wantedWeapon = chosen;
+            wantedTime = 1.0f;
+        }
+        if (wheel.IsOpen()) {
+            dt *= game.wheelSpeed;
+            in.look = {0.0f, 0.0f};
+            in.zoom = 0.0f;
+            in.attack = in.attackHeld = in.dodge = in.jump = in.lock = in.nextWeapon = in.reload = false;
+            in.weaponSlot = -1;
+        }
+        // Krótki Trójkąt / F: broń w jednej albo w obu rękach (kilof, łopata i młot zawsze w obu)
+        gripWait = in.grip ? 1.0f : std::fmax(0.0f, gripWait - dt);
+        if (gripWait > 0.0f && player.ToggleGrip()) {
+            gripWait = 0.0f;
+            fx.Add(Vector3Add(player.Position(), {0.0f, 2.1f, 0.0f}), player.IsTwoHanded() ? Tr().twoHands : Tr().oneHand, RAYWHITE, 24);
+            audio::Play("zmiana_broni");
+        }
 
         // Zmiana broni: E / krzyżak w górę = następna, 1-9 = z listy (nie w trakcie ciosu)
         const Weapon* pick = in.nextWeapon ? weapons.Next(player.CurrentWeapon()) : weapons.Get(in.weaponSlot);
+        wantedTime = std::fmax(0.0f, wantedTime - dt);
+        if (pick || wantedTime <= 0.0f) wantedWeapon = nullptr;
+        if (!pick) pick = wantedWeapon;
         if (pick && pick != player.CurrentWeapon() && player.SetWeapon(pick)) {
             fx.Add(Vector3Add(player.Position(), {0.0f, 2.1f, 0.0f}), pick->Name(), RAYWHITE, 24);
             audio::Play("zmiana_broni");
+            wantedWeapon = nullptr;
         }
 
         // Lock (trzymany L2 / Q / środkowy przycisk): tylko na żywego przeciwnika w zasięgu.
         // Przy kilku: ten najbliżej środka ekranu; po jego pokonaniu lock przechodzi na następnego
-        target = (in.lock && player.IsAlive()) ? pool.PickTarget(target, player.Position(), camera.yaw, game.lockRange) : -1;
+        // Z bronią palną ten sam przycisk celuje: kamera nad ramieniem, celownik na środku ekranu
+        const bool aiming = in.lock && player.IsAlive() && player.HasGun();
+        if (aiming && !camera.IsAiming()) {  // na początku kamera sama obraca się do przeciwnika przed graczem
+            assistTarget = pool.PickTarget(-1, player.Position(), camera.yaw, player.CurrentWeapon()->shotRange);
+            if (assistTarget >= 0) {
+                const Vector3 to = Vector3Subtract(pool[assistTarget].Body().Position(), player.Position());
+                if (std::fabs(std::remainder(std::atan2(to.x, to.z) - camera.yaw, 2.0f * PI)) > game.aimSnap * DEG2RAD ||
+                    map.ShotClear(Shooting::Chest(player), Shooting::Chest(pool[assistTarget].Body())) < 1.0f) assistTarget = -1;
+            }
+            aimAssist = 0.3f;
+        }
+        camera.SetAim(aiming);
+        if (aiming) {
+            const Vector3 head = Vector3Add(player.Position(), {0.0f, camera.targetHeight, 0.0f});
+            camera.shoulderRoom = map.CameraClear(head, Vector3Add(head, Vector3Scale(camera.Right(), camera.aimShoulder)), false);
+            if (aimAssist > 0.0f) {
+                aimAssist -= realDt;
+                const Vector3 ahead = Vector3Add(head, Vector3Add(Vector3Scale(camera.Forward(), 10.0f), Vector3Scale(camera.Right(), camera.aimShoulder)));
+                const bool enemy = assistTarget >= 0 && assistTarget < pool.Count() && pool[assistTarget].Body().IsTargetable();
+                camera.TurnTo(enemy ? Shooting::Chest(pool[assistTarget].Body()) : ahead, 1.0f - std::exp(-16.0f * realDt));
+            }
+            in.look = Vector2Scale(in.look, game.aimSensitivity);
+        }
+        target = (in.lock && !aiming && player.IsAlive()) ? pool.PickTarget(target, player.Position(), camera.yaw, game.lockRange) : -1;
         const bool locked = target >= 0;
         const Vector3 enemyPos = locked ? pool[target].Body().Position() : Vector3{0.0f, 0.0f, 0.0f};
         player.SetLock(locked, enemyPos);
@@ -365,6 +457,10 @@ int main()
         // Auto-blok: strona bloku = strona, z której nadchodzi najbliższy cios
         player.SetBlockHint(pool.ThreatSide());
 
+        Shooting::Aim aim;
+        if (player.HasGun()) aim = Shooting::FindAim(player, pool, map, camera, aiming, game.hipCone);
+        player.SetAim(aiming, aim.point);
+
         const Vector3 before = player.Position();
         player.Update(in, camera, dt);
         player.SetGroundPosition(map.Move(before, player.Position()));
@@ -375,6 +471,46 @@ int main()
         audio::SetListener(player.Position(), camera.Right());
         sounds::Character(player, heroVoice);
         for (int i = 0; i < pool.Count(); ++i) sounds::Character(pool[i].Body(), "przeciwnik");
+
+        // Wygrany pojedynek: większe maks. życie, potem leczenie
+        auto reward = [&] {
+            ++wins;
+            const float hpBefore = player.Hp();
+            player.Grow(1.0f + game.winGrowth, 1.0f + game.winStaminaGrowth);
+            player.Heal(player.maxHp * game.winHeal);
+            const Vector3 head = Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f});
+            fx.Add(head, TextFormat(Tr().victoryFmt, (int)std::lround(player.Hp() - hpBefore)), GREEN, 32);
+            fx.Add(Vector3Add(head, {0.0f, -0.35f, 0.0f}), TextFormat(Tr().growthFmt, (int)std::lround(game.winGrowth * 100.0f)), LIME, 22);
+        };
+
+        // Koniec rundy (cała pula pokonana): amunicja do pełna, a nowa pula zaczyna z pełną
+        bool roundOver = pool.Count() > 0;
+        for (int i = 0; i < pool.Count(); ++i) if (pool[i].Body().IsAlive()) roundOver = false;
+        if (pool.Fight() != ammoFight || (roundOver && !ammoRefilled)) {
+            const bool used = player.AmmoUsed();
+            player.RefillAmmo();
+            if (used) fx.Add(Vector3Add(player.Position(), {0.0f, 1.7f, 0.0f}), Tr().ammoRefilled, ACCENT_COLOR, 24);
+        }
+        ammoFight = pool.Fight();
+        ammoRefilled = roundOver;
+        if (player.EmptyThisFrame()) fx.Add(Vector3Add(player.Position(), {0.0f, 2.1f, 0.0f}), 
+                                           player.AmmoOf(player.CurrentWeapon()).reserve > 0 ? Tr().reloadHint : Tr().noAmmo, ORANGE, 24);
+
+        // Strzał gracza
+        shooting.Update(dt);
+        if (player.ShotThisFrame()) {
+            const Shooting::Shot shot = shooting.Fire(player, pool, map, aim);
+            if (shot.enemy >= 0) {
+                const Player& body = pool[shot.enemy].Body();
+                const Vector3 head = Vector3Add(body.Position(), {0.0f, 2.1f, 0.0f});
+                sounds::Strike(player, body, "przeciwnik", false, shot.result);
+                if (shot.dodged) fx.Add(head, Tr().dodged, SKYBLUE);
+                else if (shot.result == Player::HitResult::Killed) fx.Add(head, Tr().defeated, MAROON, 40);
+                else if (shot.result == Player::HitResult::Damaged) fx.Add(head, Tr().hit, RED);
+                else fx.Add(head, Tr().missed, LIGHTGRAY, 24);
+                if (shot.result == Player::HitResult::Killed) reward();
+            }
+        }
 
         // Walka z każdym przeciwnikiem w puli
         for (int i = 0; i < pool.Count(); ++i) {
@@ -397,16 +533,7 @@ int main()
             const Strike ds = ResolveStrike(dummy.Body(), player, sw.enemy, 0.0f, fx, heroVoice);
             if (ds.result == Player::HitResult::Parried) FocusText(fx, dummy, dummy.OnPlayerParried());
             else if (ds.dodged || ds.result == Player::HitResult::Blocked) FocusText(fx, dummy, dummy.OnPlayerDefended());
-            // Wygrany pojedynek: większe maks. życie, potem leczenie
-            if (ps.result == Player::HitResult::Killed) {
-                ++wins;
-                const float hpBefore = player.Hp();
-                player.Grow(1.0f + game.winGrowth, 1.0f + game.winStaminaGrowth);
-                player.Heal(player.maxHp * game.winHeal);
-                const Vector3 head = Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f});
-                fx.Add(head, TextFormat(Tr().victoryFmt, (int)std::lround(player.Hp() - hpBefore)), GREEN, 32);
-                fx.Add(Vector3Add(head, {0.0f, -0.35f, 0.0f}), TextFormat(Tr().growthFmt, (int)std::lround(game.winGrowth * 100.0f)), LIME, 22);
-            }
+            if (ps.result == Player::HitResult::Killed) reward();
 
             if (ps.result == Player::HitResult::Parried || ds.result == Player::HitResult::Parried) {
                 hitStop = game.parryHitStop;
@@ -419,7 +546,10 @@ int main()
 
         fx.Update(realDt);
         camera.Update(player.Position(), in.look, in.zoom, realDt);
-        camera.PullIn(map.CameraClear(camera.Get().target, camera.Get().position), realDt);
+        camera.PullIn(map.CameraClear(camera.Get().target, camera.Get().position, game.hiddenOpacity < 1.0f), realDt);
+        const seethrough::Sight sight = seethrough::LinesTo(camera.Get(), player.Position());
+        if (map.IsLoaded()) map.UpdateSeeThrough(sight, game.hiddenOpacity, realDt);
+        else world.UpdateSeeThrough(sight, game.hiddenOpacity, realDt);
         toon.SetView(camera.Get().position);
 
         BeginDrawing();
@@ -429,15 +559,28 @@ int main()
         pool.DrawLabels(camera.Get(), testInfo);
         if (target >= 0) DrawLockMarker(camera.Get(), pool[target].Body().Position());
         fx.Draw(camera.Get());
+        if (player.HasGun() && player.IsAlive() && !wheel.IsOpen()) {
+            // Bez celowania celownik pokazuje, gdzie patrzy lufa: przed siebie albo na przeciwniku, którego wybrała gra
+            const bool visible = Vector3DotProduct(Vector3Subtract(aim.point, camera.Get().position), camera.Forward()) > 0.0f;
+            if (player.IsAiming()) {
+                DrawCrosshair({(float)ui::Width() * 0.5f, (float)ui::Height() * 0.5f}, player.Accuracy(), aim.enemy >= 0);
+                hipCrossShown = false;
+            } else if (!aiming && visible) {
+                const Vector2 at = ui::WorldToScreen(aim.point, camera.Get());
+                hipCross = hipCrossShown ? Vector2Lerp(hipCross, at, 1.0f - std::exp(-25.0f * realDt)) : at;
+                hipCrossShown = true;
+                DrawCrosshair(hipCross, player.Accuracy(), aim.enemy >= 0);
+            }
+        } else hipCrossShown = false;
 
         // HUD
         const Strings& t = Tr();
         if (testInfo) {
-            DrawRectangle(10, 10, 830, 216, Fade(BLACK, 0.45f));
-            for (int i = 0; i < 7; ++i) DrawText(t.help[i], 20, 18 + i * 20, 16, RAYWHITE);
+            DrawRectangle(10, 10, 900, 236, Fade(BLACK, 0.45f));
+            for (int i = 0; i < HELP_LINES; ++i) icons::Draw(t.help[i], 20, 18 + i * 20, 16, RAYWHITE);
             const int pad = input.ActiveGamepad();
-            DrawText(pad >= 0 ? TextFormat(t.padFmt, GetGamepadName(pad)) : t.padNone, 20, 164, 16, pad >= 0 ? GREEN : LIGHTGRAY);
-            DrawText(TextFormat("%s   %.2f m/s", player.DebugState().c_str(), player.Speed()), 20, 188, 16, YELLOW);
+            DrawText(pad >= 0 ? TextFormat(t.padFmt, GetGamepadName(pad)) : t.padNone, 20, 184, 16, pad >= 0 ? GREEN : LIGHTGRAY);
+            DrawText(TextFormat("%s   %.2f m/s", player.DebugState().c_str(), player.Speed()), 20, 208, 16, YELLOW);
             DrawFPS(ui::Width() - 90, 10);
         }
 
@@ -454,13 +597,18 @@ int main()
             DrawText(t.stamina, 290, sy - 3, 16, RAYWHITE);
         }
         // broń gracza
-        if (player.CurrentWeapon())
-            DrawText(TextFormat(t.weaponFmt, player.CurrentWeapon()->Name()), 290, sy - 28, 16, RAYWHITE);
+        if (!wheel.IsOpen()) DrawAmmo(player);
+        if (player.HasGun())
+            DrawText(TextFormat(t.gunFmt, player.CurrentWeapon()->Name(), player.IsTwoHanded() ? t.twoHands : t.oneHand, player.Accuracy()),
+                     290, sy - 28, 16, RAYWHITE);
+        else if (player.CurrentWeapon())
+            DrawText(TextFormat("%s, %s", TextFormat(t.weaponFmt, player.CurrentWeapon()->Name()), player.IsTwoHanded() ? t.twoHands : t.oneHand), 290, sy - 28, 16, RAYWHITE);
         // skupienie manekina: cel locka, a bez locka najbliższy
         const int shown = target >= 0 ? target : pool.Nearest(player.Position());
         if (testInfo && shown >= 0)
             DrawText(TextFormat(t.focusFmt, (int)pool[shown].Focus(), (int)(pool[shown].BlockBreakChance() * 100.0f + 0.5f)),
                      20, sy + 14, 16, Color{60, 190, 255, 255});
+        wheel.Draw(&player);
         if (languageToast > 0.0f) {
             const char* msg = TextFormat(t.languageToastFmt, t.languageName);
             DrawText(msg, ui::Width() / 2 - MeasureText(msg, 30) / 2, ui::Height() / 3, 30, Fade(ACCENT_COLOR, std::fmin(1.0f, languageToast)));
@@ -470,7 +618,7 @@ int main()
             DrawText(msg, ui::Width() - MeasureText(msg, 20) - 20, ui::Height() - 40, 20, Fade(ACCENT_COLOR, std::fmin(1.0f, musicToast)));
         }
         if (menuToast > 0.0f && !testInfo)
-            DrawText(t.menuToast, 20, 20, 20, Fade(RAYWHITE, std::fmin(1.0f, menuToast)));
+            icons::Draw(t.menuToast, 20, 20, 20, Fade(RAYWHITE, std::fmin(1.0f, menuToast)));
         if (mouseFree) {  // nieblokująca podpowiedź (przeglądarka)
             const int w = MeasureText(t.clickToPlay, 22);
             DrawRectangle(ui::Width() / 2 - w / 2 - 12, ui::Height() - 110, w + 24, 36, Fade(BLACK, 0.55f));
@@ -486,12 +634,120 @@ int main()
         EndDrawing();
     }
 
-    pool.Unload();
+    // Postać wraca do stanu sprzed rozgrywki (ekran wyboru albo reset): bez wzrostu z wygranych i z mieczem
+    player.maxHp = startHp;
+    player.maxStamina = startStamina;
+    player.staminaRegen = startRegen;
+    player.SetLock(false, {0.0f, 0.0f, 0.0f});
+    player.Respawn({0.0f, 0.0f, 0.0f}, 0.0f);
+    player.SetWeapon(startWeapon);
+    player.TakeSoundEvents();
+    return result;
+}
+} // namespace
+
+int main()
+{
+    // W przeglądarce rozmiar ustala strona (web/shell.html), więc okno nie jest skalowalne
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | (platform::WEB ? 0 : FLAG_WINDOW_RESIZABLE));
+    InitWindow(1280, 720, "Onion Slasher");
+    display::Init();  // pełny ekran w rozdzielczości monitora albo to, co gracz wybrał w ustawieniach
+    // W przeglądarce tempo klatek wyznacza requestAnimationFrame (platform::NextFrame)
+    SetTargetFPS(platform::WEB ? 0 : 144);
+    SetExitKey(KEY_NULL);  // Esc otwiera menu (SettingsMenu), w którym jest wyjście z gry
+
+    // Dźwięki: lista zdarzeń, pliki i głośności w assets/dzwieki/dzwieki.ini
+    audio::Init();
+    Game g;
+    g.soundsPath = FindEditable("assets/dzwieki/dzwieki.ini");
+    audio::Load(g.soundsPath);
+    // Muzyka: listy utworów i głośność w assets/muzyka/muzyka.ini
+    g.musicPath = FindEditable("assets/muzyka/muzyka.ini");
+    music::Load(g.musicPath);
+    music::Play("menu");
+
+    // Obrazki przycisków pada, potrzebne już na pierwszym ekranie
+    g.iconsPath = FindEditable("assets/przyciski/przyciski.ini");
+    icons::Load(g.iconsPath);
+
+    // Wybór języka przed startem gry
+    LoadLanguageSetting();
+    if (!RunLanguageMenu()) {
+        icons::Unload();
+        music::Shutdown();
+        audio::Shutdown();
+        CloseWindow();
+        return 0;
+    }
+
+    DrawLoadingScreen();
+
+    if (!g.toon.Load()) TraceLog(LOG_ERROR, "Nie udalo sie skompilowac shadera");
+
+    // Broń jest wspólna dla wszystkich postaci (assets/bronie), więc każdej można dać dowolną.
+    g.weaponsPath = FindEditable("assets/bronie/bronie.ini");
+    if (!g.weapons.Load(g.weaponsPath, g.toon.Get())) TraceLog(LOG_ERROR, "Brak broni: %s", g.weaponsPath.c_str());
+    g.wheel.Build(g.weapons, g.toon);
+
+    // Fizyka bandany, włosów itp. (kości fiz_*, SpringBones.hpp), działa też na ekranie wyboru postaci
+    g.physicsPath = FindEditable("assets/fizyka.ini");
+    SpringBones::LoadSettings(g.physicsPath);
+
+    // Gracz: bohater (cebula w opasce i okularach) albo bohaterka, oboje startują z mieczem.
+    // Bez pliku bohaterki jej miejsce zajmuje poprzednia cebula (cebula.glb).
+    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca i dwa górnicze (galowy i roboczy).
+    HeroRoster heroes;
+    const HeroRoster::Files heroFiles = {{
+        {FindAsset("assets/cebula_gracz.glb"), FindAsset("assets/cebula_gracz_swieta.glb"),
+         FindAsset("assets/cebula_gracz_budowlaniec.glb"), FindAsset("assets/cebula_gracz_gornik_galowy.glb"),
+         FindAsset("assets/cebula_gracz_gornik.glb"), ""},
+        {FindAsset("assets/cebula_bohaterka.glb"), FindAsset("assets/cebula_bohaterka_swieta.glb"),
+         FindAsset("assets/cebula_bohaterka_swieta_krotka.glb"), FindAsset("assets/cebula_bohaterka_budowlaniec.glb"),
+         FindAsset("assets/cebula_bohaterka_gornik_galowy.glb"), FindAsset("assets/cebula_bohaterka_gornik.glb")},
+    }};
+    if (!heroes.Load(heroFiles,
+                     FindAsset("assets/cebula.glb"), g.weapons.Find("miecz"), g.toon.Get()))
+        TraceLog(LOG_ERROR, "Brak modeli postaci gracza");
+
+    // Mapy z Blendera (assets/mapy) i zielona arena
+    g.mapsIni = FindEditable("assets/mapy/mapy.ini");
+    g.mapsDir = g.mapsIni.substr(0, g.mapsIni.find_last_of("/\\") + 1);
+    MapList maps;
+    maps.Load(g.mapsIni);
+    g.iniMap = GameMap::Selected(g.mapsIni);
+    std::string mapChoice = LoadMapChoice(g.iniMap);
+
+    // Ekran wyboru postaci -> mapa -> rozgrywka -> i tak w kółko, aż gracz wyjdzie z gry
+    for (;;) {
+        const HeroChoice hero = RunCharacterMenu(heroes, g.toon);
+        if (hero.hero < 0) break;
+        const MapMenuResult picked = RunMapMenu(maps, mapChoice);
+        if (picked == MapMenuResult::Quit) break;
+        if (picked == MapMenuResult::Back) continue;
+        SaveMapChoice(mapChoice, g.iniMap);
+        const bool firstTime = !g.arenaLoaded;
+        if (firstTime || mapChoice != g.mapName) DrawLoadingScreen();
+        if (firstTime) LoadArena(g);
+        if (mapChoice != g.mapName) LoadMap(g, mapChoice);
+        MenuResult result;
+        do result = Play(g, heroes.Get(hero), HeroRoster::Voice(hero.hero));
+        while (result == MenuResult::Restart);
+        if (result == MenuResult::Quit) break;
+        mapChoice = g.mapName;  // F5 mogło ją zmienić
+        music::Play("menu");
+    }
+
+    if (g.arenaLoaded) {
+        g.pool.Unload();
+        g.map.Unload();
+        g.world.Unload();
+    }
+    maps.Unload();
     heroes.Unload();
-    weapons.Unload();
-    map.Unload();
-    world.Unload();
-    toon.Unload();
+    g.wheel.Unload();
+    g.weapons.Unload();
+    g.toon.Unload();
+    icons::Unload();
     display::Shutdown();
     music::Shutdown();
     audio::Shutdown();

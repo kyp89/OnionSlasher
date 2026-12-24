@@ -37,6 +37,11 @@ void Character(Player& who, const char* voice)
     on(Player::SndAppear, "spod_ziemi");
     on(Player::SndSwing, ForWeapon("zamach", who.CurrentWeapon()));
     on(Player::SndLunge, "wypad");
+    on(Player::SndShot, ForWeapon("strzal", who.CurrentWeapon()));
+    on(Player::SndMagOut, ForWeapon("magazynek_wyjety", who.CurrentWeapon()));
+    on(Player::SndMagIn, ForWeapon("magazynek", who.CurrentWeapon()));
+    on(Player::SndBolt, ForWeapon("zamek", who.CurrentWeapon()));
+    on(Player::SndEmpty, "pusty");
     on(Player::SndKick, "kopniecie_zamach");
     if (ev & (Player::SndSwing | Player::SndLunge | Player::SndKick)) audio::PlayAt(Voice(voice, "atak"), p);
 }
@@ -55,7 +60,7 @@ void Strike(const Player& attacker, const Player& defender, const char* defender
         audio::PlayAt(ForWeapon("trafienie", attacker.CurrentWeapon()), p);
         audio::PlayAt("warzywo", p);  // mokre chrupnięcie na wierzchu uderzenia
     }
-    if (result == R::GuardBroken) audio::PlayAt("przelamanie", p);
+    if (result == R::GuardBroken || result == R::Pierced) audio::PlayAt("przelamanie", p);
     if (result == R::Killed) {
         audio::PlayAt(Voice(defenderVoice, "smierc"), p);  // upadek na ziemię gra później (SndFall)
     } else {

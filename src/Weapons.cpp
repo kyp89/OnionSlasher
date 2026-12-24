@@ -2,6 +2,7 @@
 
 #include "Lang.hpp"
 
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 
@@ -20,21 +21,55 @@ void SetValue(Weapon& w, const std::string& key, std::string val, int lineNo)
     if (key == "nazwa")    { w.namePl = val; return; }
     if (key == "nazwa_en") { w.nameEn = val; return; }
 
+    if (key == "rodzaj") {
+        w.firearm = val == "palna";
+        if (!w.firearm && val != "biala") TraceLog(LOG_WARNING, "BRONIE: linia %d: rodzaj to palna albo biala", lineNo);
+        return;
+    }
+    if (key == "wylot_lufy" || key == "druga_dlon") {  // trzy liczby: x y z
+        const bool muzzle = key == "wylot_lufy";
+        Vector3 v{};
+        if (std::sscanf(val.c_str(), "%f %f %f", &v.x, &v.y, &v.z) != 3) {
+            TraceLog(LOG_WARNING, "BRONIE: linia %d: %s to trzy liczby x y z", lineNo, key.c_str());
+            return;
+        }
+        (muzzle ? w.muzzle : w.offHand) = v;
+        (muzzle ? w.hasMuzzle : w.hasOffHand) = true;
+        return;
+    }
+
     struct Number { const char* key; float* value; };
     const Number numbers[] = {{"obrazenia", &w.damage}, {"szybkosc", &w.speed}, {"zasieg", &w.reach},
-                              {"stamina", &w.stamina}, {"skala", &w.scale}};
+                              {"stamina", &w.stamina}, {"skala", &w.scale}, {"skupienie", &w.focus},
+                              {"dwurecz", &w.twoHandsOnly}, {"seria", &w.automatic}, {"kule", &w.pellets},
+                              {"przerwa", &w.shotPause}, {"zasieg_strzalu", &w.shotRange}, {"ogluszenie", &w.shotStun},
+                              {"magazynek", &w.magazine}, {"naboje", &w.ammo}, {"przeladowanie", &w.reloadTime}, {"po_jednym", &w.singleRounds}};
     for (const Number& n : numbers) {
         if (key != n.key) continue;
         for (char& c : val) if (c == ',') c = '.';  // pozwól na przecinek dziesiętny
         char* end = nullptr;
         const float v = std::strtof(val.c_str(), &end);
         // zero w szybkości zatrzymałoby cios na zawsze, więc przyjmujemy tylko sensowne liczby
-        const bool ok = end != val.c_str() && (v > 0.0f || (v == 0.0f && (n.value == &w.damage || n.value == &w.stamina)));
+        const bool ok = end != val.c_str() && (v > 0.0f || (v == 0.0f && (n.value == &w.damage || n.value == &w.stamina || n.value == &w.shotStun ||
+                                                                             n.value == &w.twoHandsOnly || n.value == &w.automatic ||
+                                                                             n.value == &w.magazine || n.value == &w.ammo || n.value == &w.singleRounds)));
         if (ok) *n.value = v;
         else TraceLog(LOG_WARNING, "BRONIE: linia %d: zla wartosc '%s'", lineNo, val.c_str());
         return;
     }
     TraceLog(LOG_WARNING, "BRONIE: linia %d: nieznany klucz '%s'", lineNo, key.c_str());
+}
+
+// Punkty, których nie ma w bronie.ini, odczytane z wymiarów modelu
+void FillPoints(Weapon& w)
+{
+    const BoundingBox bb = GetModelBoundingBox(w.model);
+    if (!w.firearm) {
+        if (!w.hasOffHand) w.offHand = {0.0f, bb.min.y * 0.6f, 0.0f};  // na rękojeści, pod prawą dłonią
+        return;
+    }
+    if (!w.hasMuzzle) w.muzzle = {(bb.min.x + bb.max.x) * 0.5f, bb.max.y * 0.7f, bb.max.z};
+    if (!w.hasOffHand) w.offHand = w.twoHandsOnly > 0.0f ? Vector3{0.0f, bb.max.y * 0.3f, bb.max.z * 0.55f} : Vector3{0.0f, bb.min.y * 0.4f, 0.0f};
 }
 } // namespace
 
@@ -75,6 +110,7 @@ bool WeaponList::Load(const std::string& iniPath, Shader shader)
         if (i >= 0 && list_[i]->file == w.file) {  // znana broń: nowe liczby, ten sam model
             w.model = list_[i]->model;
             w.hitPoint = list_[i]->hitPoint;
+            FillPoints(w);
             *list_[i] = w;
             continue;
         }
@@ -87,6 +123,7 @@ bool WeaponList::Load(const std::string& iniPath, Shader shader)
         for (int m = 0; m < w.model.materialCount; ++m) w.model.materials[m].shader = shader;
         const BoundingBox bb = GetModelBoundingBox(w.model);
         w.hitPoint = {(bb.min.x + bb.max.x) * 0.5f, bb.min.y + (bb.max.y - bb.min.y) * 0.8f, (bb.min.z + bb.max.z) * 0.5f};
+        FillPoints(w);
         if (i >= 0) {
             UnloadModel(list_[i]->model);
             *list_[i] = w;

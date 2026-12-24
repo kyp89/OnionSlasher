@@ -24,7 +24,8 @@ Keys ReadKeys();
 
 // Klawiatura, pad i mysz: zmienia zaznaczenie (selected) spośród count pól.
 // Zwraca true, gdy gracz zatwierdził wybór w tej klatce.
-bool UpdateSelection(int& selected, const Rectangle* fields, int count);
+// vertical: góra / dół też zmienia zaznaczenie. click: kliknięcie w pole zatwierdza.
+bool UpdateSelection(int& selected, const Rectangle* fields, int count, bool vertical = true, bool click = true);
 
 // Przycisk "Ustawienia" w prawym górnym rogu ekranów przed startem gry
 void DrawSettingsButton();

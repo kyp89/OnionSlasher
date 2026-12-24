@@ -19,9 +19,14 @@ struct GameSettings {
     float winStaminaGrowth = 0.0f;   // to samo dla staminy; wygrane się mnożą, więc nawet 0.1 szybko robi z niej studnię bez dna
     float fightsPerExtra = 3.0f;     // co ile walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)
     float maxEnemies = 6.0f;         // najwyżej tylu naraz (i nie więcej niż różnych wyglądów)
+    float hiddenOpacity = 0.3f;      // krycie obiektu, który zasłania gracza (1 = zawsze zwykły)
+    float hipCone = 20.0f;           // strzał bez celowania: szukanie przeciwnika, stopnie
+    float aimSnap = 35.0f;           // początek celowania: obrót kamery do przeciwnika, stopnie
+    float aimSensitivity = 0.5f;     // czułość kamery przy celowaniu
+    float wheelSpeed = 0.2f;         // tempo gry przy otwartym kole broni
 };
 
-// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [gracz] [przeciwnik] [ai] [gra],
+// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [gra],
 // komentarze zaczynają się od # lub ;. Brakujące klucze zostają przy wartościach z kodu.
 // W grze: F5 wczytuje plik ponownie.
 class Settings {

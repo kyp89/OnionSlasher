@@ -80,6 +80,7 @@ void Settings::CopyCharacter(Player& from, Player& to)
     for (size_t i = 0; i < a.size() && i < b.size(); ++i) *b[i].second.first = *a[i].second.first;
     to.baseMoveSpeed = from.baseMoveSpeed;
     to.baseAttackSpeed = from.baseAttackSpeed;
+    to.grip = from.grip;
 }
 
 std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSettings& game)
@@ -91,6 +92,34 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     params.push_back({"tempo", "baseAttackSpeed", &game.baseAttackSpeed, "ciosy wszystkich postaci (1 = normalne), razy szybkosc z bronie.ini"});
     params.push_back({"tempo", "playerMoveSpeedBuff", &player.moveSpeedBuff, "tylko gracz: 1 = bez zmian, 1.25 = o 25% szybciej"});
     params.push_back({"tempo", "playerAttackSpeedBuff", &player.attackSpeedBuff, "tylko gracz, też wypad i kopnięcie: 1 = bez zmian, 1.25 = o 25% szybciej"});
+
+    auto gun = [&](const char* k, float* v, const char* c) { params.push_back({"strzelanie", k, v, c}); };
+    GunRules& r = player.gun;
+    gun("celnosc_jednorecz_stoi",   &r.oneStand,   "%");
+    gun("celnosc_jednorecz_idzie",  &r.oneWalk,    "%");
+    gun("celnosc_jednorecz_biegnie",&r.oneRun,     "%");
+    gun("celnosc_jednorecz_celuje", &r.oneAim,     "%, w miejscu i w ruchu");
+    gun("celnosc_dwurecz_stoi",     &r.twoStand,   "%");
+    gun("celnosc_dwurecz_idzie",    &r.twoWalk,    "%");
+    gun("celnosc_dwurecz_biegnie",  &r.twoRun,     "%");
+    gun("celnosc_dwurecz_celuje",   &r.twoAim,     "%, w miejscu");
+    gun("celnosc_dwurecz_celuje_idzie",&r.twoAimWalk,"%");
+    gun("ruch_jednorecz_chod",      &r.oneWalkSpeed,"mnożnik zwykłej prędkości chodu");
+    gun("ruch_jednorecz_bieg",      &r.oneRunSpeed,"mnożnik zwykłej prędkości biegu");
+    gun("ruch_jednorecz_celuje",    &r.oneAimSpeed,"mnożnik zwykłej prędkości chodu");
+    gun("ruch_dwurecz_chod",        &r.twoWalkSpeed,"mnożnik chodu jednorącz (0.5 = o 50% wolniej)");
+    gun("ruch_dwurecz_bieg",        &r.twoRunSpeed,"mnożnik biegu jednorącz (0.7 = o 30% wolniej)");
+    gun("ruch_dwurecz_celuje",      &r.twoAimSpeed,"mnożnik celowania jednorącz (0.5 = o 50% wolniej)");
+    gun("kat_bez_celowania",        &game.hipCone, "stopnie: tak daleko od kierunku patrzenia strzał sam znajdzie przeciwnika");
+    gun("celowanie_przyciaganie",   &game.aimSnap, "stopnie: na początku celowania kamera obraca się do przeciwnika w tym kącie (0 = nigdy)");
+    gun("celowanie_czulosc",        &game.aimSensitivity, "mnożnik szybkości kamery przy celowaniu");
+    gun("kolo_broni_tempo",         &game.wheelSpeed, "tempo gry przy otwartym kole broni (1 = bez zwolnienia, 0 = stoi)");
+
+    auto grip = [&](const char* k, float* v, const char* c) { params.push_back({"dwurecz", k, v, c}); };
+    grip("obrazenia", &player.grip.damage,  "mnożnik obrazenia z bronie.ini");
+    grip("szybkosc",  &player.grip.speed,   "mnożnik szybkosc (0.8 = o 20% wolniej)");
+    grip("stamina",   &player.grip.stamina, "mnożnik kosztu ciosu i wypadu");
+    grip("skupienie", &player.grip.focus,   "mnożnik skupienia odbieranego przeciwnikowi");
 
     BindCharacter(tmp, player);
     for (auto& t : tmp) params.push_back({"gracz", t.first, t.second.first, t.second.second});
@@ -106,6 +135,8 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     ai("szansa_uniku",           &dummy.dodgeChanceMax,     "% przy pełnym skupieniu");
     ai("szansa_parady",          &dummy.parryChanceMax,     "% bloków, które są próbą parady (przy pełnym skupieniu, 0 = nigdy)");
     ai("szansa_combo",           &dummy.comboChance,        "%");
+    ai("szansa_dwurecz",         &dummy.twoHandChance,      "% przeciwników, którzy na broń dwuręczną gracza chwytają swoją oburącz");
+    ai("reakcja_dwurecz",        &dummy.gripReactionDelay,  "s, po których zmieniają chwyt");
     ai("rezerwa_staminy",        &dummy.staminaReserve,     "nie atakuje, jeśli zostałoby mniej staminy niż koszt ataku + rezerwa");
     ai("przerwa_ataku_min",      &dummy.attackCooldownMin,  "s");
     ai("przerwa_ataku_max",      &dummy.attackCooldownMax,  "s");
@@ -131,6 +162,7 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     g("wygrana_wzrost_staminy",&game.winStaminaGrowth,"to samo dla staminy (0 = pasek zawsze wart stamina_max)");
     g("walki_na_dodatkowego",&game.fightsPerExtra,  "co tyle walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)");
     g("max_przeciwnikow", &game.maxEnemies,         "najwyżej tylu naraz (i nie więcej niż różnych wyglądów)");
+    g("krycie_przeszkod", &game.hiddenOpacity,      "krycie obiektu między kamerą a graczem: 0 = niewidoczny, 1 = bez przezroczystości");
     return params;
 }
 
@@ -172,6 +204,7 @@ bool Settings::LoadAndApply(const std::string& path, Player& player, Dummy& dumm
     for (Player* p : {&player, &dummy.Body()}) {
         p->baseMoveSpeed = game.baseMoveSpeed;
         p->baseAttackSpeed = game.baseAttackSpeed;
+        p->grip = player.grip;
     }
     lastApplied_ = applied;
     lastUnknown_ = unknown > 0;
@@ -192,6 +225,8 @@ bool Settings::Write(const std::string& path, Player& player, Dummy& dummy, Game
     f << "# Ustawienia Onion Slasher - zmieniaj liczby i wciśnij F5 w grze, żeby je wczytać.\n"
          "# Brakujące wpisy zostają przy wartościach z kodu. Komentarz zaczyna się od # albo ;\n";
     const char* titles[][2] = {{"tempo", "Tempo gry: podstawa dla wszystkich i buffy gracza"},
+                               {"strzelanie", "Broń palna gracza: celność i ruch"},
+                               {"dwurecz", "Broń jednoręczna trzymana oburącz (Trójkąt / F), gracz i przeciwnicy"},
                                {"gracz", "Postać gracza"},
                                {"przeciwnik", "Postać przeciwnika (manekina) - te same parametry co gracz"},
                                {"ai", "Zachowanie przeciwnika i jego skupienie"},

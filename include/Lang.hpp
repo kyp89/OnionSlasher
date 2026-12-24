@@ -4,12 +4,15 @@
 // więc polskie napisy są pisane bez diakrytyków.
 enum class Language { English, Polish };
 
+constexpr int HELP_LINES = 8;
+
+// {square} i inne nazwy w klamrach to obrazki przycisków pada, rysuje je ButtonIcons (help, podpowiedzi).
 // Wszystkie napisy widoczne w grze. Pola z "Fmt" to formaty dla TextFormat (printf).
 struct Strings {
     const char* languageName;
 
     // HUD - sterowanie
-    const char* help[7];
+    const char* help[HELP_LINES];
     const char* padFmt;            // %s
     const char* padNone;
     const char* hpFmt;             // %.0f %.0f %d
@@ -18,6 +21,17 @@ struct Strings {
     const char* exhausted;         // zamiast "stamina", gdy spadła do zera
     const char* focusFmt;          // %d %d
     const char* weaponFmt;         // %s
+    const char* gunFmt;            // %s %s %.0f
+    const char* oneHand;
+    const char* twoHands;
+    const char* ammoFmt;           // %d %d (załadowane, zapas)
+    const char* reloading;
+    const char* noAmmo;
+    const char* reloadHint;        // pusty magazynek, jest zapas
+    const char* ammoRefilled;
+    const char* wheelGuns;
+    const char* wheelMelee;
+    const char* wheelHint;         // pod kołem: jak zmienić broń na pozycji
     const char* languageToastFmt;  // %s
     const char* musicFmt;          // %s
     const char* musicOff;
@@ -27,10 +41,12 @@ struct Strings {
     const char* parry;
     const char* blocked;
     const char* guardBreak;
+    const char* blockPierced;      // blok jednoręczny przeciw broni dwuręcznej
     const char* hit;
     const char* defeated;
     const char* dodged;
     const char* kicked;
+    const char* missed;
     const char* focusLossFmt;      // %d
     const char* victoryFmt;        // %d
     const char* growthFmt;         // %d
@@ -48,6 +64,13 @@ struct Strings {
     const char* chooseHero;
     const char* heroNames[2];      // kolejność jak w HeroRoster
     const char* heroPlaceholder;   // brak pliku modelu
+    const char* lookNames[2][6];   // [postać][wygląd], kolejność jak w HeroRoster
+    const char* heroHint;          // sterowanie na tym ekranie
+
+    // Menu wyboru mapy
+    const char* chooseMap;
+    const char* greenArena;        // jedyna mapa bez nazwy w mapy.ini
+    const char* mapHint;
 
     // Menu ustawień
     const char* settings;
@@ -60,6 +83,8 @@ struct Strings {
     const char* nativeMark;        // dopisek przy rozdzielczości monitora
     const char* back;
     const char* backToGame;
+    const char* restart;
+    const char* mainMenu;
     const char* quitGame;
     const char* settingsHint;
     const char* menuToast;         // na początku gry

@@ -11,6 +11,8 @@
 bool Dummy::Load(const std::vector<std::pair<std::string, const Weapon*>>& variants, Shader shader, Vector3 spawn, float yaw)
 {
     bodies_.clear();
+    models_.clear();
+    ownWeapons_.clear();
     for (const auto& v : variants) {
         auto body = std::make_unique<Player>();
         body->tint = WHITE;                  // postacie z Blendera mają własny wygląd - bez zabarwienia
@@ -20,9 +22,13 @@ bool Dummy::Load(const std::vector<std::pair<std::string, const Weapon*>>& varia
             continue;
         }
         bodies_.push_back(std::move(body));
+        models_.push_back(v.first);
+        ownWeapons_.push_back(v.second);
     }
     if (bodies_.empty()) {
         bodies_.push_back(std::make_unique<Player>());  // pusty, żeby Body() zawsze było poprawne
+        models_.push_back("");
+        ownWeapons_.push_back(nullptr);
         return false;
     }
     Spawn(spawn, yaw);
@@ -35,6 +41,13 @@ void Dummy::Spawn(Vector3 position, float yaw)
     spawnYaw_ = yaw;
     cur_ = GetRandomValue(0, (int)bodies_.size() - 1);  // losowo: dynia, burak, burak z cygarem...
     Body().Respawn(spawn_, spawnYaw_);
+    if (!weapons_.empty()) {
+        const int pick = GetRandomValue(0, (int)weapons_.size());
+        Body().SetWeapon(pick == 0 ? ownWeapons_[cur_] : weapons_[pick - 1]);
+    }
+    Body().SetMeleeTwoHanded(false);
+    gripsBack_ = (float)GetRandomValue(0, 9999) / 100.0f < twoHandChance;
+    gripTimer_ = 0.0f;
     view_.yaw = spawnYaw_;
     attackCooldown_ = 1.5f;
     comboTimer_ = -1.0f;
@@ -129,13 +142,21 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
         return;
     }
 
+    // --- chwyt: na broń dwuręczną gracza część przeciwników odpowiada własną bronią w obu rękach ---
+    if (!Body().IsHeavy()) {
+        const bool want = gripsBack_ && target.IsHeavy();
+        gripTimer_ = want == Body().IsTwoHanded() ? 0.0f : gripTimer_ + dt;
+        if (gripTimer_ >= gripReactionDelay && Body().ToggleGrip()) gripTimer_ = 0.0f;
+    }
+    const bool canBlock = !target.IsHeavy() || Body().IsTwoHanded();  // jednorącz nie zatrzyma broni dwuręcznej
+
     // --- obrona: decyzja raz na każdy cios gracza ---
     const int threat = target.ThreatSide();
     if (threat >= 0 && dist < 3.2f && target.SwingId() != decidedSwing_) {
         decidedSwing_ = target.SwingId();
         // szanse obrony zależą od skupienia; bez staminy na blok zostaje tylko unik
         const float f = focus_ / maxFocus;
-        const float pBlock = (Body().Stamina() >= Body().blockHitCost) ? blockChanceMax * f : 0.0f;
+        const float pBlock = (canBlock && Body().Stamina() >= Body().blockHitCost) ? blockChanceMax * f : 0.0f;
         float pDodge = dodgeChanceMax * f + ((pBlock == 0.0f) ? blockChanceMax * f * 0.5f : 0.0f);
         if (Body().Stamina() < Body().dodgeCost) pDodge = 0.0f;  // bez staminy nie odskoczy
         const float roll = (float)GetRandomValue(0, 9999) / 100.0f;
@@ -144,7 +165,7 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
         // część bloków to próba parady (zależna od skupienia)
         parryPlan_ = holdBlock_ && (float)GetRandomValue(0, 9999) / 100.0f < parryChanceMax * f;
     }
-    if (threat < 0) holdBlock_ = false;
+    if (threat < 0 || !canBlock) holdBlock_ = false;
 
     if (holdBlock_) {
         // parada: wciśnij blok dopiero tuż przed wejściem ostrza w fazę obrażeń

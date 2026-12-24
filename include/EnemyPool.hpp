@@ -18,12 +18,20 @@ class EnemyPool {
 public:
     bool Load(const std::vector<std::pair<std::string, const Weapon*>>& variants, Shader shader);
     void Unload();
+    // Druga broń dla wyglądu z tego pliku .glb: przeciwnik losuje przy każdym pojawieniu się
+    void AddWeapon(const std::string& characterGlb, const Weapon* weapon)
+    {
+        for (auto& d : all_) if (d->ModelPath() == characterGlb) d->AddWeapon(weapon);
+    }
 
     // Mapa z Blendera: miejsca pojawiania się (znaczniki WROG), ściany i omijanie przeszkód.
     // Bez mapy (nullptr albo niewczytana) przeciwnicy stają na łuku wokół środka areny
     void SetMap(const GameMap* map) { map_ = map; }
     // Obecna walka od nowa, np. po zmianie mapy
     void Restart(Vector3 playerPos) { lastTarget_ = playerPos; --fight_; NextPool(); }
+
+    // Nowa gra: od pierwszej walki, licznik pokonanych od zera
+    void StartOver(Vector3 playerPos) { defeated_ = 0; fight_ = 1; Restart(playerPos); }
 
     // Ustawienia z pliku. fightsPerExtra: co ile walk dodatkowy przeciwnik (0 = zawsze jeden)
     void SetRules(float fightsPerExtra, float maxAtOnce) { fightsPerExtra_ = (int)fightsPerExtra; maxAtOnce_ = (int)maxAtOnce; }

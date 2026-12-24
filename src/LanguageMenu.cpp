@@ -40,7 +40,7 @@ bool RunLanguageMenu()
     while (platform::NextFrame()) {
         music::Update(GetFrameTime());
         if (menu::SettingsRequested()) {
-            if (!RunSettingsMenu(false)) return false;
+            if (RunSettingsMenu(false) == MenuResult::Quit) return false;
             selected = CurrentLanguage() == Language::Polish ? 0 : 1;  // język można zmienić też w ustawieniach
             continue;
         }

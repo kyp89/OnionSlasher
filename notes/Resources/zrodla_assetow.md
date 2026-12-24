@@ -164,6 +164,11 @@ Dopisuj tu każdy asset, który trafi do `assets`. Z tej tabeli powstaną napisy
 | `bohaterka_smierc_*` | Female hurt grunts/groans | nocturnalvanguard (AuraVoice) | [strona](https://opengameart.org/content/female-hurt-grunts-groans) | CC0 | przycięto, mono, wyrównano głośność | 23.12.2026 |
 | `wrog_*` | 80 CC0 creature SFX | rubberduck | [strona](https://opengameart.org/content/80-cc0-creature-sfx) | CC0 | przycięto, mono, wyrównano głośność | 23.12.2026 |
 | `ladowanie_*`, `przewrot_*`, `upadek_*` | Jump landing + kroki Fantozzi + szelest Kenney | macro, Fantozzi, Kenney | [Jump landing](https://opengameart.org/content/jump-landing), pozostałe wyżej | CC0 | złożone z kilku nagrań | 23.12.2026 |
+| `strzal_*` | Gunshots | kurt | [strona](https://opengameart.org/content/gunshots) | CC0 | wycięto pojedyncze strzały, mono, dociśnięto głośność | 24.12.2026 |
+| `magazynek_wyjety, magazynek_wlozony, zamek_pistolet` | Handgun Reload Sound Effect | zer0_sol | [strona](https://opengameart.org/content/handgun-reload-sound-effect) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
+| `naboj_strzelba_*, zamek_strzelba` | Shotgun Reload Sound effects | zer0_sol | [strona](https://opengameart.org/content/shotgun-reload-sound-effects) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
+| `magazynek_*_karabin, zamek_karabin` | Gun reload sounds | SpringySpringo | [strona](https://opengameart.org/content/gun-reload-sounds) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
+| `pusty` | Gun Reload Sound Effects | BMacZero | [strona](https://opengameart.org/content/gun-reload-sound-effects) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
 
 Wszystkie pliki leżą w `assets/dzwieki`. Licencję CC0 każdej paczki sprawdzono na jej stronie w dniu pobrania. Podawanie autorów nie jest wymagane, ale StarNinjas i Kenney o nie proszą, więc warto ich dopisać do napisów końcowych.
 
@@ -197,6 +202,8 @@ Wzór podpisu dla CC BY: `"Tytuł" – Autor, link, licencja CC BY 4.0 (przycię
 
 ### Tramwaj linii 38 z Bytomia (Konstal N) – materiały do modelowania
 
+**Model z 24.12.2026:** `claude_workdir\maps\tramwaj_38\tramwaj_38.blend`, zrobiony od zera według wymiarów i zdjęć poniżej. Rysunek i zdjęcia nie są w plikach gry.
+
 Zebrane 23.12.2026. Na linii 38 (ul. Piekarska) jeździły dwa dwukierunkowe wagony Konstal N: **954** (1949) i **1118** (1951). Źródła: [Górnośląskie Tramwaje, typ N](http://old.wpk.katowice.pl/gt/tabor/typy/n.htm), [historia wagonu 954](http://old.wpk.katowice.pl/gt/ciekawostki/954.htm).
 
 **Rysunek (bok, przód, rzut podłogi z siedzeniami):** [n_sch.gif](https://old.wpk.katowice.pl/gt/img/n_sch.gif), 464 × 297 px, czyli ok. 3,4 cm na piksel. Nie ma rzutu dachu. Licencji nie znaleziono, więc plik nie jest skopiowany, tylko podlinkowany. Większej wersji nie udało się znaleźć.
@@ -229,7 +236,7 @@ Po modernizacji doszły m.in. lampy zespolone, duży reflektor z lokomotywy Lxd2
 | Zdjęcie | Rok | Autor | Licencja | Do czego |
 |---|---|---|---|---|
 | [bok i przód, 954](https://commons.wikimedia.org/wiki/File:Bytom_tramwaj_38_side.jpg), [cały wagon](https://commons.wikimedia.org/wiki/File:Bytom_tramwaj_38_caly.jpg), [drugi koniec](https://commons.wikimedia.org/wiki/File:Bytom_tramwaj_38_back.jpg) | 2006 | Ludek | CC BY-SA 3.0 | najlepsze do bryły, drzwi i podwozia |
-| [wagon na Piekarskiej, zimą](https://commons.wikimedia.org/wiki/File:101_Silesian_Interurbans,_N_type_car,_Bytom.jpg) | przed VIII 2005 | Wilq | domena publiczna | bez okrągłej tablicy na dachu |
+| [wagon na Piekarskiej, zimą](https://commons.wikimedia.org/wiki/File:101_Silesian_Interurbans,_N_type_car,_Bytom.jpg) | przed VIII 2005 | Wilq | domena publiczna | stan najbliższy latom 90. z wolnych zdjęć, tarcza 38 na dachu już jest |
 | [1118 z przodu i z boku](https://commons.wikimedia.org/wiki/File:Tramwaje_slaskie_1118.png) | 2024 | Friedrice428 | CC BY 4.0 | widać pantograf i dach |
 | [1118 z przodu](https://commons.wikimedia.org/wiki/File:Tram_38_in_Bytom_3.jpg) | 2014 | Smiley.toerist | CC BY-SA 4.0 | przód |
 | [pulpit motorniczego](https://commons.wikimedia.org/wiki/File:Tram_38_in_Bytom_4.jpg), [wnętrze z ławkami](https://commons.wikimedia.org/wiki/File:Tram_38_in_Bytom_5.jpg) | 2014 | Smiley.toerist | CC BY-SA 4.0 | wnętrze po modernizacji |
@@ -239,6 +246,37 @@ Po modernizacji doszły m.in. lampy zespolone, duży reflektor z lokomotywy Lxd2
 Zdjęcia detali (siedzenie, lampa, kabina, napęd, mechanizm drzwi) są na [transportszynowy.pl](https://www.transportszynowy.pl/Tramwaje/nwag), licencji nie sprawdzano. Zdjęcia służą jako wzór. Użycie ich w grze (np. jako tekstury) wymaga podania autora, a przy CC BY-SA także tej samej licencji dla przeróbki.
 
 **Płatne:** [Modelik, tramwaj N z 1948 r., model kartonowy 1:87 z wnętrzem](https://www.papermodel.com/231410-polish-tramway-tram-typ-n-from-1948.html), 6,50 €, 23.12.2026 chwilowo niedostępny. Siatki części mogą zastąpić brakujące rzuty.
+
+### Polonez Caro i Maluch – rysunki z wymiarami do modelowania
+
+Zebrane 24.12.2026 z myślą o ulicy z lat 90. Pliki są w folderze `samochody` obok tej listy: rzuty wycięte i przeskalowane (2 mm na piksel), nieruszone oryginały. Skrypt do Blendera `claude_workdir\tools\wzorce_samochodow\wzorce_samochodow.py` ustawia rzuty w skali 1:1.
+
+| Wymiar (mm) | Polonez Caro MR93 | Maluch, szerokie czarne zderzaki | Maluch, chromowane zderzaki |
+|---|---|---|---|
+| Długość | 4318 | 3129 | 3054 |
+| Szerokość (Polonez bez lusterek) | 1650 | 1377 | 1377 |
+| Wysokość | 1420 | 1335 | 1335 |
+| Rozstaw osi | 2509 | 1840 | 1840 |
+| Od osi do przodu / do tyłu auta | 816 / 993 | 570 / 719 | 529 / 685 |
+| Rozstaw kół przód / tył | 1315 / 1292 (szerszy wariant: 1374 / 1352) | 1142 / 1203 | 1142 / 1203 |
+| Opony i średnica koła | 175/70 R13, ok. 575 (wyliczona) | 135 R12, ok. 526 (wyliczona) | jak obok |
+
+Wymiary pochodzą z samych rysunków. Długość, szerokość, wysokość, rozstaw osi i kół Poloneza potwierdza [auto-data.net](https://www.auto-data.net/en/fso-polonez-iii-1.9-d-70hp-8280), a Malucha z chromem [Muzeum Inżynierii i Techniki](https://mit.krakow.pl/wp-content/uploads/2023/12/bdc865da68de77c8a3dcf774a7ad735a_samochod-osobowy-polski-fiat-126p.pdf) i [homologacja FIA](https://historicdb.fia.com/sites/default/files/car_attachment/1589585401/homologation_form_number_5188_group_a.pdf). Na skanie Malucha z czarnymi zderzakami wysokość jest nieczytelna, 1335 podaje [ultimatespecs.com](https://www.ultimatespecs.com/pl/samochody-dane-techniczne/Fiat/478/Fiat-126-650cc.html). Rozstaw kół z rysunku: przód z wersji z chromem, tył z wersji z czarnymi zderzakami.
+
+| Rysunek | Rzuty | Uwagi |
+|---|---|---|
+| [Polonez Caro MR93](https://getoutlines.com/blueprints/5776/1991-fso-polonez-caro-5-door-hatchback-blueprints) | bok, przód, tył | główny wzór |
+| [Polonez z 1978 r.](https://getoutlines.com/blueprints/4889/1977-fso-polonez-5-door-hatchback-blueprints) | bok, góra, połówki przodu i tyłu | do Caro użyty tylko widok z góry; przód, zderzaki i tylny słupek są inne |
+| [Maluch, dwie wersje z wymiarami](https://getoutlines.com/blueprints/8599/1973-fiat-126p-hatchback-blueprints) | dwa boki, przód (chrom), tył (czarne zderzaki) | przodu z czarnym zderzakiem brak, trzeba go wziąć ze zdjęć |
+| [Fiat 126 z 1976 r.](https://getoutlines.com/blueprints/16165/1976-fiat-126-hatchback-blueprints) | bok, przód, tył, góra | niepobrany do folderu, ma znak wodny the-blueprints.com; jedyny widok z góry |
+
+**Licencja:** getoutlines.com podaje przy rysunkach CC BY 4.0, ale nie podaje autora. Wyglądają na skany z dokumentacji lub książek, więc nie wiadomo, czy strona ma prawo tak je udostępniać. Do modelowania jako wzór tak, do plików gry ich nie wkładać.
+
+**Zdjęcia na Wikimedia Commons** (CC BY-SA, nieobejrzane, dobrane z opisów):
+
+- Maluch FL, autor Piotrus, 2006: [przód](https://commons.wikimedia.org/wiki/File:Fiat_126_front.JPG), [bok](https://commons.wikimedia.org/wiki/File:Fiat_126_side.JPG), [tył](https://commons.wikimedia.org/wiki/File:Fiat_126_back.JPG)
+- Polonez Caro z 1994 r., autor Pitak, 2011: [przód](https://commons.wikimedia.org/wiki/File:FSO_Polonez_Caro_1.5_GLE_produced_in_1994_-_green_(front).jpg), [tył](https://commons.wikimedia.org/wiki/File:FSO_Polonez_Caro_1.5_GLE_produced_in_1994_-_green.jpg)
+- [Wnętrze Poloneza Caro z 1996 r.](https://commons.wikimedia.org/wiki/File:FSO_Polonez_Caro_-_wn%C4%99trze.jpg), autor LechitaPL, 2018
 
 ## Tekstury i materiały
 
@@ -250,4 +288,8 @@ Do uzupełnienia.
 
 ## Interfejs i ikony
 
-Do uzupełnienia.
+| Plik w grze | Tytuł | Autor | Link | Licencja | Zmiany | Data pobrania |
+|---|---|---|---|---|---|---|
+| `przyciski/ps/*.png`, `przyciski/xbox/*.png` | Input Prompts 1.5A | Kenney | [strona](https://kenney.nl/assets/input-prompts) | CC0 | wybrano 2 × 16 obrazków 128 × 128 i zmieniono nazwy plików | 24.12.2026 |
+
+Pliki leżą w `assets/przyciski`, razem z licencją. Cała paczka to `kenney_input-prompts_1.5.zip` w tym folderze. Ma też Steam Decka, Nintendo Switch oraz klawiaturę i mysz. Wersja z OpenGameArt nie ma przycisków PlayStation.

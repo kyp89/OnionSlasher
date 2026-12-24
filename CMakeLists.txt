@@ -30,6 +30,7 @@ add_executable(OnionSlasher
     src/main.cpp
     src/AnimPose.cpp
     src/Audio.cpp
+    src/ButtonIcons.cpp
     src/CharacterMenu.cpp
     src/Display.cpp
     src/Dummy.cpp
@@ -39,16 +40,20 @@ add_executable(OnionSlasher
     src/GameSounds.cpp
     src/Lang.cpp
     src/LanguageMenu.cpp
+    src/MapMenu.cpp
     src/MenuUi.cpp
     src/Music.cpp
     src/Platform.cpp
     src/Player.cpp
+    src/SeeThrough.cpp
     src/Settings.cpp
     src/SettingsMenu.cpp
+    src/Shooting.cpp
     src/SpringBones.cpp
     src/ThirdPersonCamera.cpp
     src/ToonShader.cpp
     src/Ui.cpp
+    src/WeaponWheel.cpp
     src/Weapons.cpp
     src/World.cpp
 )

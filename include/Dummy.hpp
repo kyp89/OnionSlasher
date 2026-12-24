@@ -17,6 +17,8 @@
 //  - SKUPIENIE (0..100): im wyższe, tym częściej blokuje/odskakuje i tym trudniej przełamać mu blok.
 //    Spada, gdy gracz powtarza ten sam rodzaj ataku (trochę), zmienia rodzaje ataków (coraz mocniej)
 //    oraz gdy gracz skutecznie zablokuje lub uniknie jego ciosu. Odnawia się powoli w spokoju.
+//  - broń dwuręczna gracza (kilof, młot): blok jednoręczny jej nie zatrzyma, więc przeciwnik odskakuje,
+//    a część (twoHandChance) bierze swoją broń w obie ręce i blokuje dalej
 //  - oszczędza staminę: nie atakuje, gdy zabrakłoby jej na blok
 //  - ginie po 10 trafieniach (maxHp), po chwili odradza się w punkcie startowym
 //  - może mieć kilka wyglądów (np. dynia, burak, burak z cygarem): przy starcie i każdym
@@ -46,6 +48,8 @@ public:
     float attackCooldownMin = 1.2f, attackCooldownMax = 2.6f;
     float respawnDelay = 4.0f;     // s po śmierci
     bool autoRespawn = true;       // false: czeka na Spawn() (o odrodzeniu decyduje EnemyPool)
+    float twoHandChance = 50.0f;   // % przeciwników, którzy na broń dwuręczną gracza odpowiadają chwytem oburącz
+    float gripReactionDelay = 0.8f;  // s, po których zmieniają chwyt
     float dodgeReactionDelay = 0.5f;  // s: po uniku gracza manekin dopiero po tym czasie obraca się za nim
 
     // Lista wariantów: para (model postaci .glb, broń z WeaponList). Warianty, których nie da się
@@ -56,6 +60,9 @@ public:
         return Load({{characterGlb, weapon}}, shader, spawn, yaw);
     }
     void Unload();
+    // Dodatkowa broń tego przeciwnika: przy każdym pojawieniu się losuje jedną ze swoich
+    void AddWeapon(const Weapon* weapon) { if (weapon) weapons_.push_back(weapon); }
+    const std::string& ModelPath() const { return models_[cur_]; }
     void Spawn(Vector3 position, float yaw);  // nowy przeciwnik w tym miejscu, wygląd losowy
 
     // waypoint: dokąd iść, gdy droga do celu jest zasłonięta (nullptr = droga wolna)
@@ -81,6 +88,11 @@ public:
 
 private:
     std::vector<std::unique_ptr<Player>> bodies_;
+    std::vector<std::string> models_;             // plik .glb każdego wariantu
+    std::vector<const Weapon*> ownWeapons_;       // broń każdego wariantu z listy
+    std::vector<const Weapon*> weapons_;          // dodatkowe (AddWeapon)
+    bool gripsBack_ = false;                      // ten przeciwnik odpowie chwytem oburącz
+    float gripTimer_ = 0.0f;
     int cur_ = 0;
     ThirdPersonCamera view_;  // "kamera" AI: patrzy na gracza, względem niej liczony jest ruch
     Vector3 spawn_{0, 0, 0};

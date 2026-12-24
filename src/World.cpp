@@ -1,6 +1,7 @@
 #include "World.hpp"
 
 #include <raymath.h>
+#include <algorithm>
 #include <ctime>
 
 void World::Load(Shader shader)
@@ -59,7 +60,40 @@ void World::DrawGround(float y) const { DrawModel(ground_, {0.0f, y, 0.0f}, 1.0f
 void World::Draw() const
 {
     DrawGround();
-    for (const Prop& p : props_) {
-        DrawModelEx(*p.model, p.pos, {0.0f, 1.0f, 0.0f}, p.yaw, p.scale, p.tint);
+    for (const Prop& p : props_)
+        if (p.opacity >= 1.0f) DrawProp(p);
+}
+
+void World::DrawProp(const Prop& p)
+{
+    DrawModelEx(*p.model, p.pos, {0.0f, 1.0f, 0.0f}, p.yaw, p.scale, Fade(p.tint, p.opacity));
+}
+
+void World::UpdateSeeThrough(const seethrough::Sight& sight, float opacity, float dt)
+{
+    for (Prop& p : props_) {
+        // kamień i krzak to rozciągnięte kule: w ich własnej skali wystarczy odległość odcinka od środka
+        const Matrix toLocal = MatrixInvert(MatrixMultiply(
+            MatrixMultiply(MatrixScale(p.scale.x, p.scale.y, p.scale.z), MatrixRotateY(p.yaw * DEG2RAD)),
+            MatrixTranslate(p.pos.x, p.pos.y, p.pos.z)));
+        const Vector3 from = Vector3Transform(sight.from, toLocal);
+        bool hides = false;
+        for (const Vector3& to : sight.to) {
+            const Vector3 d = Vector3Subtract(Vector3Transform(to, toLocal), from);
+            const float t = Clamp(-Vector3DotProduct(from, d) / Vector3LengthSqr(d), 0.0f, 1.0f);
+            hides = hides || Vector3Length(Vector3Add(from, Vector3Scale(d, t))) < 1.0f;
+        }
+        p.opacity = seethrough::Step(p.opacity, opacity < 1.0f && hides, opacity, dt);
     }
+}
+
+void World::DrawSeeThrough(const Camera3D& cam) const
+{
+    std::vector<const Prop*> list;
+    for (const Prop& p : props_)
+        if (p.opacity < 1.0f) list.push_back(&p);
+    std::sort(list.begin(), list.end(), [&](const Prop* a, const Prop* b) {
+        return Vector3DistanceSqr(a->pos, cam.position) > Vector3DistanceSqr(b->pos, cam.position);
+    });
+    for (const Prop* p : list) seethrough::Draw([&] { DrawProp(*p); });
 }

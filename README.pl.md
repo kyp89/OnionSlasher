@@ -8,6 +8,9 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 |---|---|
 | `cebula_gracz.glb` | gracz (startuje z mieczem) |
 | `cebula_bohaterka.glb` | bohaterka, druga postać do wyboru (bez tego pliku gra pokazuje `cebula.glb`) |
+| `cebula_gracz_swieta.glb`, `cebula_bohaterka_swieta.glb`, `cebula_bohaterka_swieta_krotka.glb` | stroje świąteczne: bohater, bohaterka w długiej i w krótkiej sukience (bez pliku stroju nie ma na ekranie wyboru) |
+| `cebula_gracz_budowlaniec.glb`, `cebula_bohaterka_budowlaniec.glb` | strój budowlańca obu postaci |
+| `cebula_*_gornik_galowy.glb`, `cebula_*_gornik.glb` | stroje górników obu postaci: galowy (orkiestra górnicza) i roboczy |
 | `cebula.glb` | poprzednia cebula, model tymczasowy bohaterki |
 | `dynia.glb` | przeciwnik (wariant): dynia z kijem |
 | `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
@@ -15,10 +18,11 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `burak_zly.glb` | przeciwnik (wariant): zły burak bez koszulki, z łomem |
 | `burak_okularnik.glb` | przeciwnik (wariant): brzuchaty burak w kwadratowych okularach, z saperką |
 | `burak_zaspany.glb` | przeciwnik (wariant): zaspany burak z brzuchem, z mieczem |
-| `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka i ich ustawienia |
+| `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka, pistolet, karabin, strzelba, kilof, łopata, młot i ich ustawienia |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | dźwięki (wszystkie na licencji CC0), ich głośności i lista zdarzeń |
+| `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | obrazki przycisków pada (Kenney, CC0) i wybór zestawu |
 | `muzyka/*.ogg` + `muzyka/muzyka.ini` | muzyka, jej głośność i listy utworów; autorzy w `muzyka/AUTORZY.txt` |
-| `mapy/mapy.ini` + `mapy/<nazwa>/` | mapy z Blendera: wybór mapy, układ i klocki |
+| `mapy/mapy.ini` + `mapy/<nazwa>/` | mapy z Blendera: domyślna mapa i nazwy w menu, układ, klocki, obrazek |
 | `fizyka.ini` | fizyka bandany, włosów i innych luźnych elementów |
 | `burak.glb` | stary model buraka (na razie nieużywany) |
 
@@ -39,17 +43,26 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Blok (wciśnięty w porę = parada) | PPM (trzymany) | L1 (trzymany) |
 | Wypad: pchnięcie bronią z doskokiem | unik w przód + atak (do 0,2 s, w dowolnej kolejności) | tak samo |
 | Kopnięcie: odpycha przeciwnika | trzymany blok + atak | tak samo |
-| Zmiana broni (nie w trakcie ciosu) | E = następna, 1–5 = konkretna | krzyżak w górę |
+| Zmiana broni (nie w trakcie ciosu) | E = następna, 1–9 = konkretna | krzyżak w górę |
+| Koło broni (gra zwalnia, puszczenie wybiera): palna po lewej, biała po prawej | F trzymany + mysz | Trójkąt / Y trzymany + lewa gałka |
+| Koło broni: następna / poprzednia broń w kategorii | kółko myszy w dół / w górę | R1 / R2 |
+| Broń palna: strzał | LPM | R1 |
+| Broń palna: celowanie znad ramienia | PPM (trzymany) | L2 (trzymany) |
+| Broń palna: blok | Q / środkowy przycisk (trzymany) | L1 (trzymany) |
+| Broń w jednej / w obu rękach (pistolet i broń biała, nie w trakcie ciosu) | F (krótko) | Trójkąt / Y (krótko) |
+| Broń palna: przeładowanie (gra nie przeładowuje sama) | R | Kwadrat |
 | Lock na przeciwniku (przy kilku: ten najbliżej środka ekranu) | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
 | Zoom | kółko myszy | krzyżak prawo / lewo |
 | Język | L | Share / Select |
 | Kursor myszy | TAB (Windows) | – |
 | Muzyka: następny utwór, włącz / wyłącz | N, M | – |
 | Wczytaj pliki .ini | F5 (Windows) | – |
-| Menu: ustawienia, sterowanie, wyjście z gry | Esc | Options / Start |
+| Menu: ustawienia, sterowanie, gra od nowa, powrót do menu, wyjście | Esc | Options / Start |
 | Informacje do testowania (pokaż / ukryj) | F1 | – |
 
-Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (strzałki, 1–2, mysz lub pad). Oba wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca albo górnika: galowy lub roboczy; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+
+W menu w trakcie gry (Esc) „Zacznij od nowa” zaczyna od pierwszej walki tą samą postacią, na tej samej mapie, a „Powrót do menu” kończy rozgrywkę i wraca do wyboru postaci. Jedna rozgrywka to funkcja `Play` w `src/main.cpp`: jej stan to zmienne lokalne, więc nowe zmienne same się zerują.
 
 ## Ekran i rozdzielczość
 
@@ -59,6 +72,14 @@ Gra startuje na pełnym ekranie w rozdzielczości monitora, na którym działa. 
 - W oknie rozdzielczość to rozmiar okna.
 - Interfejs skaluje się z ekranem: w kodzie ma zawsze co najmniej 1280 × 720 jednostek (`src/Ui.cpp`). Napisy 2D rysuj między `ui::Begin()` i `ui::End()`, a rozmiar ekranu bierz z `ui::Width()` i `ui::Height()`.
 - Kod: `src/Display.cpp` (tryb i rozdzielczość), `src/SettingsMenu.cpp` (menu).
+
+### Obrazki przycisków pada
+
+Napisy w menu i podpowiedziach pokazują przyciski pada jako obrazki. Zestaw (PlayStation albo Xbox) wynika z nazwy podłączonego pada, a bez pada jest PlayStation. Steam i DS4Windows przedstawiają pada PlayStation jako Xbox, wtedy wpisz `zestaw = ps` w [assets/przyciski/przyciski.ini](assets/przyciski/przyciski.ini) (też działa F5).
+
+W tekście (`src/Lang.cpp`) przycisk zapisuje się nazwą w klamrach, np. `R / {square}`. Nazwy są te same dla obu zestawów, lista `NAMES` jest w `src/ButtonIcons.cpp`. Taki napis rysuj przez `icons::Draw`, a jego szerokość licz przez `icons::Measure`.
+
+### Informacje do testowania
 
 F1 pokazuje informacje do testowania: sterowanie, pad, stan postaci i prędkość, skupienie przeciwnika, FPS i podpisy nad przeciwnikami. Na starcie są ukryte.
 
@@ -95,9 +116,46 @@ Lista jest w [assets/bronie/bronie.ini](assets/bronie/bronie.ini): obrażenia, s
 2. eksport do `assets/bronie/` (`blender_plugins/claude_workdir/tools/export_bronie.py`),
 3. nowa sekcja w `bronie.ini`. Kod gry zostaje bez zmian.
 
+### Broń dwuręczna i chwyt oburącz
+
+Kilof, łopata i młot (`dwurecz = 1` w `bronie.ini`) są zawsze trzymane oburącz. Pozostałą broń białą przekłada do obu rąk krótkie F albo Trójkąt / Y. Zasady są te same dla gracza i przeciwników.
+
+| | Obrażenia | Szybkość ciosu | Koszt staminy | Odbierane skupienie |
+|---|---|---|---|---|
+| broń jednoręczna | 0,75–1,3 | 0,8–1,35 | 0,75–1,2 | 1 |
+| ta sama broń oburącz | ×1,35 | ×0,8 | ×1,3 | ×1,4 |
+| łopata | 1,9 | 0,62 | 1,6 | 1,7 |
+| kilof | 2,2 | 0,55 | 1,8 | 2 |
+| młot | 2,6 | 0,48 | 2,1 | 2,5 |
+
+- Blok i parada bronią trzymaną w jednej ręce nie zatrzymują broni dwuręcznej: cios wchodzi jak bez bloku (napis „ZA SLABY BLOK!”). Zatrzymuje ją broń dwuręczna albo jednoręczna trzymana oburącz.
+- Liczby broni są w `bronie.ini` (`skupienie`, `dwurecz`, `druga_dlon`), a mnożniki chwytu oburącz w `ustawienia.ini`, sekcja `[dwurecz]`.
+- Burak z cygarem, zły burak i burak w okularach przychodzą losowo ze swoją zwykłą bronią albo z młotem, kilofem i łopatą (lista `heavy` w `src/main.cpp`). Gdy gracz trzyma broń dwuręczną, część przeciwników (`szansa_dwurecz` w `[ai]`) bierze swoją w obie ręce, a reszta tylko odskakuje.
+- Pozy i zamachy liczy gra (`Player::ApplyTwoHandPose`), animacji nie trzeba. Nowa broń dwuręczna: chwyt prawej dłoni w (0,0,0), punkt lewej w `druga_dlon`.
+
+### Broń palna
+
+Obrażenia, przerwa między strzałami i zasięg są w `bronie.ini`, a celność i prędkość ruchu w `ustawienia.ini`, sekcja `[strzelanie]`. Obie listy odświeża F5.
+
+| Pistolet | Celność jednorącz | Celność oburącz | Prędkość jednorącz | Prędkość oburącz |
+|---|---|---|---|---|
+| stoi | 50% | 80% | – | – |
+| idzie | 40% | 70% | zwykły chód | o 50% wolniej niż jednorącz |
+| biegnie | 25% | 40% | zwykły bieg | o 30% wolniej niż jednorącz |
+| celuje w miejscu | 75% | 90% | – | – |
+| celuje i idzie | 75% | 80% | połowa zwykłego chodu | o 50% wolniej niż jednorącz |
+
+- Celność to szansa trafienia, gdy przeciwnik jest na linii strzału. Bez celowania gra sama wybiera przeciwnika najbliżej kierunku patrzenia (`kat_bez_celowania`), z celowaniem liczy się celownik na środku ekranu.
+- W ruchu broń jest stale wycelowana tam, gdzie celownik, a nogi idą w swoją stronę. Bieg do 95° od celownika to bieg przodem ze skręconym tułowiem, dalej postać biegnie tyłem (animacja biegu puszczona od końca). Kod: `Player::UpdateLocomotion`, `Player::TwistToAim`.
+- Blok nie zatrzymuje kul, a ściany mapy tak. Strzały nie zużywają staminy. Nie ma wypadu, kopnięcie działa.
+- Amunicja (`bronie.ini`: `magazynek`, `naboje`, `przeladowanie`, `po_jednym`): pistolet 18 i 5 magazynków, karabin 30 i 3 magazynki, strzelba 8 i 20 naboi, zawsze razem z załadowanymi. Po rundzie (cała pula pokonana) i po odrodzeniu gracza wszystko się uzupełnia. Niewystrzelone naboje nie przepadają. Strzelbę ładuje się po jednym naboju, strzał przerywa ładowanie. Unik, blok, kopnięcie i zmiana broni przerywają przeładowanie, trafienie tylko je wstrzymuje. Kod: `Player::UpdateReload`.
+- Karabin (seria) i strzelba (8 kul w strzale) są zawsze trzymane oburącz i używają liczb dla chwytu oburącz.
+- Nowa broń palna: `rodzaj = palna` w `bronie.ini`. Model ma chwyt w (0,0,0), w Blenderze lufę w -Y i górę w +Z. Pozę rąk liczy gra (`Player::ApplyGunPose`), animacji nie trzeba.
+- Kod: `src/Shooting.cpp` (trafienia), `include/GunRules.hpp` (celność i prędkości), `src/WeaponWheel.cpp` (koło broni).
+
 ### Mapy z Blendera
 
-Mapę układa się w Blenderze, a gra składa ją z klocków. Klocek (kamienica, latarnia, odcinek toru) to jeden plik `.glb`, wczytany raz i rysowany w wielu miejscach. Układ to lista w `assets/mapy/<nazwa>/uklad.mapa`. Która mapa jest w grze, mówi [assets/mapy/mapy.ini](assets/mapy/mapy.ini): `mapa = probna_ulica`, a puste `mapa =` to zielona arena. Działa też F5.
+Mapę układa się w Blenderze, a gra składa ją z klocków. Klocek (kamienica, latarnia, odcinek toru) to jeden plik `.glb`, wczytany raz i rysowany w wielu miejscach. Układ to lista w `assets/mapy/<nazwa>/uklad.mapa`. Mapę wybiera się w menu po wyborze postaci (`src/MapMenu.cpp`). Każdy folder z `uklad.mapa` pojawia się tam sam. Nazwę i kolejność ustala dział `[nazwy]` w [assets/mapy/mapy.ini](assets/mapy/mapy.ini), a obrazek to `podglad.png` w folderze mapy. `mapa = ` w tym pliku to mapa zaznaczona na początku (puste = zielona arena). F5 wczytuje bieżącą mapę od nowa, a gdy `mapa = ` się zmieniło (robi to eksport z Blendera), przełącza na nową.
 
 Dodatek: `blender_plugins/claude_workdir/addons/claude_onionslasher_mapa.py`, panel N > OnionSlasher > Mapa.
 
@@ -110,6 +168,9 @@ Dodatek: `blender_plugins/claude_workdir/addons/claude_onionslasher_mapa.py`, pa
 - Ziemia jest płaska, na wysokości 0. Schodów, ramp i wchodzenia na przedmioty jeszcze nie ma.
 - Materiał to jeden kolor albo jedna tekstura. Materiały proceduralne dostają kolor z Viewport Display, a panel o tym ostrzega.
 - Przeciwnicy obchodzą pojedyncze przeszkody najkrótszą stroną. Z zaułka w kształcie U mogą nie wyjść.
+- Obiekt między kamerą a graczem robi się półprzezroczysty (także kamienie i krzaki na zielonej arenie). Jak bardzo, mówi `krycie_przeszkod` w `[gra]`: 0 = niewidoczny, 1 = wyłączone. Kamerę przysuwają już tylko budynki (szersze niż 3,5 m) i niewidoczne ściany, przy `krycie_przeszkod = 1` także auta, kiosk i tramwaj. Kod: `src/SeeThrough.cpp`.
+- Kolor nieba i mgłę ustawia się osobno dla każdej mapy w panelu dodatku (Niebo, Mgła od / do). Dalej niż koniec mgły gra nic nie rysuje.
+- Mapa `kopalnia`: plac między budynkami, w tle szyby, taśmociągi i hałdy, wzorowane na kopalniach Bobrek, Centrum i Rozbark. Skrypt: `claude_workdir/maps/kopalnia/build_kopalnia.py`.
 - Kod: `src/GameMap.cpp`.
 
 ### Dźwięki

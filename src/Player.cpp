@@ -29,6 +29,11 @@ constexpr float kKickMoveStart = B(1), kKickMoveEnd = B(6);
 constexpr float kKickStep = 0.5f;         // m, krok w stronę przeciwnika
 constexpr float kSpecialFadeIn = 0.08f, kSpecialFadeOut = 0.12f;
 constexpr float kSwingSoundLead = 0.07f;  // s, o tyle świst broni wyprzedza fazę trafienia
+constexpr float kShotBuffer = 0.25f;       // s, wciśnięty strzał poczeka tyle na podniesienie broni i koniec przerwy
+constexpr float kRaiseHold = 0.7f;         // s, tyle broń zostaje podniesiona po strzale i po zatrzymaniu się
+constexpr float kMaxTwist = 75.0f * DEG2RAD;     // tyle góra ciała może się skręcić względem nóg
+constexpr float kBackpedal = 95.0f * DEG2RAD;    // bieg pod większym kątem do celownika = bieg tyłem
+constexpr float kRaiseTime = 0.1f;         // s podnoszenia broni
 constexpr float kBodyFall = 0.42f;         // s po śmierci, ciało uderza o ziemię (DeathTilt)
 constexpr float kRollFadeIn = 0.08f, kRollFadeOut = 0.15f;
 
@@ -82,7 +87,11 @@ bool Player::Load(const std::string& characterGlb, const Weapon* weapon, Shader 
     axeBone_ = lib_.BoneIndex("bron");                       // cebula, dynia (i kolejne postacie)
     if (axeBone_ < 0) axeBone_ = lib_.BoneIndex("siekiera"); // starszy burak.glb
     bodyBone_ = lib_.BoneIndex("cialo");
+    thighBones_[0] = lib_.BoneIndex("udo.R");
+    thighBones_[1] = lib_.BoneIndex("udo.L");
     kickBone_ = lib_.BoneIndex("stopa.L");  // kopie lewa noga
+    const char* arms[2][3] = {{"ramie.R", "przedramie.R", "dlon.R"}, {"ramie.L", "przedramie.L", "dlon.L"}};
+    for (int s = 0; s < 2; ++s) for (int b = 0; b < 3; ++b) armBones_[s][b] = lib_.BoneIndex(arms[s][b]);
     OnSettingsChanged(true);
 
     upperMask_.assign(lib_.BoneCount(), 0.0f);
@@ -96,6 +105,7 @@ bool Player::Load(const std::string& characterGlb, const Weapon* weapon, Shader 
     hp_ = maxHp;
     stamina_ = maxStamina;
     TraceLog(LOG_INFO, "PLAYER: animacje: %d, kosci: %d, kosc siekiery: %d", rawAnimCount_, lib_.BoneCount(), axeBone_);
+    MeasureBody();
     springs_.Build(model_, lib_);
     BuildPose(0.0f);
     return true;
@@ -117,6 +127,17 @@ bool Player::SetWeapon(const Weapon* weapon)
     if (!weapon || !alive_ || attacking_) return false;
     weapon_ = weapon;
     UpdateWeaponGrip();
+    shotBuffer_ = reloadBuffer_ = 0.0f;
+    raiseTime_ = 0.0f;
+    reloadTime_ = -1.0f;
+    return true;
+}
+
+bool Player::ToggleGrip()
+{
+    if (!weapon_ || weapon_->twoHandsOnly > 0.0f || !alive_ || attacking_) return false;
+    bool& grip = HasGun() ? twoHanded_ : meleeTwoHanded_;
+    grip = !grip;
     return true;
 }
 
@@ -135,6 +156,7 @@ void Player::UpdateWeaponGrip()
                          x.y, y.y, z.y, t.y,
                          x.z, y.z, z.z, t.z,
                          0.0f, 0.0f, 0.0f, 1.0f};
+    gripRot_ = QuaternionMultiply(QuaternionInvert(QuaternionFromMatrix(rest)), bind.rotation);
     const float s = axeScale * weapon_->scale;
     weaponGrip_ = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), rest), MatrixInvert(TransformToMatrix(bind)));
 }
@@ -206,6 +228,7 @@ float Player::MaxSpeedScale() const
     float s = MoveSpeedScale();
     if (attacking_) s *= attackMoveFactor;
     if (blocking_) s *= blockMoveFactor;
+    if (HasGun()) s *= gun.Speed(IsTwoHanded(), aiming_, sprinting_);
     return s;
 }
 
@@ -226,7 +249,7 @@ void Player::UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam
     const float inputMag = std::fmin(Vector3Length(wish), 1.0f);
     if (inputMag > 0.001f) wish = Vector3Scale(wish, 1.0f / Vector3Length(wish));
 
-    sprinting_ = in.run && inputMag > 0.1f && !attacking_ && !blocking_;
+    sprinting_ = in.run && inputMag > 0.1f && !attacking_ && !blocking_ && !aiming_;
 
     const bool rollMove = rolling_ && rollTime_ < kRollMoveEnd;  // prędkość i obrót ustala przewrót
     if (!dodging_ && !rollMove && !IsSpecial()) {
@@ -248,18 +271,27 @@ void Player::UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam
     position_.x += velocity_.x * dt;
     position_.z += velocity_.z * dt;
 
-    // Obrót: sprint -> w stronę ruchu; chód / atak / blok -> tam, gdzie patrzy kamera
+    // Obrót: sprint -> w stronę ruchu (z bronią palną nogi tak, góra ciała zostaje przy celowniku); chód / atak / blok -> tam, gdzie patrzy kamera
     const float speed = Speed();
     bool turn = false;
     float targetYaw = yaw_;
     if (IsSpecial()) { targetYaw = specialYaw_; turn = true; }
     else if (rollMove && !arcDodge_) { targetYaw = rollYaw_; turn = true; }
+    else if (sprinting_ && HasGun() && !IsDodging()) {
+        const float move = WrapAngle(std::atan2(wish.x, wish.z) - cam.yaw);
+        const float limit = kBackpedal + (backpedal_ ? -0.2f : 0.2f);  // zapas, żeby nie przeskakiwało na granicy
+        backpedal_ = std::fabs(move) > limit;
+        const float want = Clamp(backpedal_ ? WrapAngle(move + PI) : move, -kMaxTwist, kMaxTwist);
+        // różnica liczona od celownika, więc postać zawsze obraca się przodem do niego, nigdy plecami
+        const float now = WrapAngle(yaw_ - cam.yaw);
+        yaw_ = WrapAngle(cam.yaw + now + Clamp(want - now, -turnSpeed * dt, turnSpeed * dt));
+    }
     else if (sprinting_ && inputMag > 0.05f && !rollMove) { targetYaw = std::atan2(wish.x, wish.z); turn = true; }
     else if (lockOn_) {  // lock: zawsze twarzą do celu (też w trakcie uniku)
         const Vector3 to = {lockTarget_.x - position_.x, 0.0f, lockTarget_.z - position_.z};
         if (Vector3Length(to) > 0.1f) { targetYaw = std::atan2(to.x, to.z); turn = true; }
     }
-    else if (!dodging_ && (inputMag > 0.05f || attacking_ || blocking_)) { targetYaw = cam.yaw; turn = true; }
+    else if (!dodging_ && (inputMag > 0.05f || attacking_ || blocking_ || aiming_ || raiseTime_ > 0.0f)) { targetYaw = cam.yaw; turn = true; }
     if (turn) {
         const float diff = WrapAngle(targetYaw - yaw_);
         const float step = turnSpeed * dt;
@@ -286,16 +318,17 @@ void Player::UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam
     // Tempo kroków dopasowane do prędkości (bez ślizgania stóp)
     const float nat = modelScale * (dirW_[0] * strideSpeed_[Walk] + dirW_[1] * strideSpeed_[WalkRight] +
                                     dirW_[2] * strideSpeed_[WalkBack] + dirW_[3] * strideSpeed_[WalkLeft]);
-    const float walkRate = (moveW_ > 0.01f) ? Clamp(speed / nat, 0.6f, 4.0f) : 1.0f;
+    const float walkRate = (moveW_ > 0.01f) ? Clamp(speed / nat, HasGun() ? 0.3f : 0.6f, 4.0f) : 1.0f;
     const float runRate = Clamp(speed / (strideSpeed_[Run] * modelScale), 0.8f, 4.0f);
     const float walkBefore = walkPhase_, runBefore = runPhase_;
     walkPhase_ = std::fmod(walkPhase_ + dt * walkRate * kFps / lib_.Length(anim_[Walk]), 1.0f);
-    runPhase_  = std::fmod(runPhase_  + dt * runRate * kFps / lib_.Length(anim_[Run]), 1.0f);
+    const bool backwards = HasGun() && fl < 0.0f;  // bieg tyłem: ta sama animacja puszczona od końca
+    runPhase_  = std::fmod(runPhase_  + (backwards ? -1.0f : 1.0f) * dt * runRate * kFps / lib_.Length(anim_[Run]) + 1.0f, 1.0f);
     idleTime_ += dt;
 
     if (grounded_ && !jumping_ && moveW_ > 0.5f && dt > 0.0f) {  // kroki słychać w rytmie animacji, która przeważa
         static const A kDirs[4] = {Walk, WalkRight, WalkBack, WalkLeft};
-        if (runW_ > 0.5f) StepSounds(Run, runBefore, runPhase_, SndRunStep);
+        if (runW_ > 0.5f) StepSounds(Run, backwards ? runPhase_ : runBefore, backwards ? runBefore : runPhase_, SndRunStep);
         else StepSounds(kDirs[std::max_element(dirW_, dirW_ + 4) - dirW_], walkBefore, walkPhase_, SndStep);
     }
 }
@@ -488,7 +521,7 @@ void Player::StartSpecial(const AttackInfo& info, float yaw, float distance)
 bool Player::TryLunge()
 {
     static const AttackInfo kLunge = {Lunge, Count, 99.0f, B(7), B(6), B(10.5f)};
-    if (anim_[Lunge] < 0) return false;
+    if (anim_[Lunge] < 0 || HasGun()) return false;
     // zwykły cios zaczęty przed chwilą tym samym wciśnięciem zamienia się w wypad, więc jego koszt wraca
     const bool samePress = attacking_ && !IsSpecial() && atkTime_ < atk_.hitStart && sinceAttackPress_ <= lungeWindow;
     const float refund = samePress ? attackPaid_ : 0.0f;
@@ -508,7 +541,7 @@ bool Player::TryLunge()
 void Player::StartKick(const ThirdPersonCamera& cam)
 {
     static const AttackInfo kKick = {Kick, Count, 99.0f, B(6), B(6), B(9)};
-    kickWeak_ = !Spend(attackCost * WeaponStamina());  // bez staminy kopie słabiej i bez obrażeń
+    kickWeak_ = !Spend(attackCost * (weapon_ ? weapon_->stamina : 1.0f));  // bez staminy kopie słabiej i bez obrażeń
     float yaw = cam.yaw;
     if (lockOn_) yaw = std::atan2(lockTarget_.x - position_.x, lockTarget_.z - position_.z);
     StartSpecial(kKick, yaw, kKickStep);
@@ -546,7 +579,7 @@ bool Player::StrikeTouches(const Player& defender, float r) const
 
 float Player::StrikeDamage() const
 {
-    const float base = weapon_ ? weapon_->damage : 1.0f;
+    const float base = weapon_ ? weapon_->damage * (GripBonus() && !IsKicking() ? grip.damage : 1.0f) : 1.0f;
     if (IsLunging()) return base * lungeDamage;
     if (IsKicking()) return kickWeak_ ? 0.0f : base * kickDamage;
     return attackWeak_ ? base * exhaustedDamage : base;
@@ -572,6 +605,7 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
 
     // trzymany blok + atak = kopnięcie (postacie bez tej animacji nie atakują z bloku)
     if (in.attack && blocking_ && grounded_ && anim_[Kick] >= 0) StartKick(cam);
+    else if (HasGun()) {}  // strzały: UpdateGun
     else if (in.attack && !jumping_ && !IsDodging() && !blocking_) {
         if (!attacking_) {
             attackPaid_ = SpendOnAttack(attackCost * WeaponStamina(), attackWeak_);
@@ -736,7 +770,7 @@ bool Player::TestHit(Vector3 p, float r, bool ignoreDodge) const
     return dx * dx + dz * dz <= (hitRadius + r) * (hitRadius + r);
 }
 
-Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakChance, float damage)
+Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakChance, float damage, bool heavy)
 {
     if (!alive_) return HitResult::None;
     Vector3 toAttacker = {attackerPos.x - position_.x, 0.0f, attackerPos.z - position_.z};
@@ -747,13 +781,15 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
     const bool facing = Vector3DotProduct(Forward(), toAttacker) > 0.2f;
     const int dir = (side >= 0) ? side : blockDir_;
     // Perfekcyjna parada: blok wciśnięty przed chwilą (nie liczy się, czy poza bloku już się podniosła)
-    if (blocking_ && facing && parryEligible_ && blockHeld_ <= parryWindow) {
+    // Broni dwuręcznej jednoręczna nie zatrzyma, ani blokiem, ani paradą
+    const bool pierced = heavy && !IsTwoHanded() && blocking_ && facing;
+    if (blocking_ && facing && !pierced && parryEligible_ && blockHeld_ <= parryWindow) {
         parryEligible_ = false;
         return HitResult::Parried;
     }
 
     bool guardBroken = false;
-    if (blocking_ && facing && blockW_[dir] > 0.3f) {
+    if (blocking_ && facing && !pierced && blockW_[dir] > 0.3f) {
         const bool lucky = breakChance > 0.0f && GetRandomValue(0, 9999) < (int)(breakChance * 10000.0f);
         if (!lucky && Spend(blockHitCost)) {
             velocity_.x -= toAttacker.x * 1.5f;  // lekkie odepchnięcie
@@ -773,15 +809,43 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
     velocity_.x -= toAttacker.x * 3.0f;  // odrzut
     velocity_.z -= toAttacker.z * 3.0f;
     if (hp_ <= 0.001f) {  // ułamkowe obrażenia: bez resztek z zaokrągleń
-        hp_ = 0.0f;
-        alive_ = false;
-        deathTime_ = 0.0f;
-        blocking_ = false;
-        jumping_ = dodging_ = rolling_ = false;
+        Die();
         return HitResult::Killed;
     }
     stun_ = guardBroken ? guardBreakStun : hitStun;
-    return guardBroken ? HitResult::GuardBroken : HitResult::Damaged;
+    return guardBroken ? HitResult::GuardBroken : pierced ? HitResult::Pierced : HitResult::Damaged;
+}
+
+void Player::Die()
+{
+    hp_ = 0.0f;
+    alive_ = false;
+    deathTime_ = 0.0f;
+    blocking_ = false;
+    jumping_ = dodging_ = rolling_ = false;
+}
+
+Player::HitResult Player::ReceiveShot(Vector3 attackerPos, float damage, float stun)
+{
+    if (!IsTargetable()) return HitResult::None;
+    Vector3 away = {position_.x - attackerPos.x, 0.0f, position_.z - attackerPos.z};
+    if (Vector3Length(away) > 0.001f) away = Vector3Normalize(away);
+
+    hp_ -= damage;
+    flash_ = 0.3f;
+    velocity_.x += away.x * 1.5f;
+    velocity_.z += away.z * 1.5f;
+    if (stun > 0.0f) {  // ogłuszenie przerywa cios i blok
+        attacking_ = false;
+        comboQueued_ = false;
+        stun_ = std::fmax(stun_, stun);
+    }
+    if (hp_ <= 0.001f) {
+        attacking_ = comboQueued_ = false;
+        Die();
+        return HitResult::Killed;
+    }
+    return HitResult::Damaged;
 }
 
 Player::HitResult Player::ReceiveKick(Vector3 attackerPos, float push, float damage)
@@ -798,10 +862,7 @@ Player::HitResult Player::ReceiveKick(Vector3 attackerPos, float push, float dam
     blocking_ = false;
     const bool killed = hp_ <= 0.001f;
     if (killed) {
-        hp_ = 0.0f;
-        alive_ = false;
-        deathTime_ = 0.0f;
-        jumping_ = dodging_ = rolling_ = false;
+        Die();
         velocity_.x = away.x * 3.0f;
         velocity_.z = away.z * 3.0f;
         return HitResult::Killed;
@@ -824,6 +885,10 @@ void Player::OnAttackBlocked()
 void Player::OnSettingsChanged(bool reset)
 {
     UpdateWeaponGrip();  // skala broni mogła się zmienić
+    for (auto& [gun, a] : ammo_) {  // liczby w bronie.ini mogły się zmniejszyć
+        a.loaded = std::min(a.loaded, (int)gun->magazine);
+        a.reserve = std::min(a.reserve, std::max(0, (int)gun->ammo - a.loaded));
+    }
     if (reset) { hp_ = maxHp; stamina_ = maxStamina; exhausted_ = false; }
     else { hp_ = std::fmin(hp_, maxHp); stamina_ = std::fmin(stamina_, maxStamina); }
 }
@@ -862,6 +927,10 @@ void Player::Respawn(Vector3 position, float yaw)
     attacking_ = jumping_ = dodging_ = rolling_ = blocking_ = false;
     sinceDodge_ = sinceAttackPress_ = 99.0f;
     specialW_ = 0.0f;
+    holdKey_ = -1;
+    aiming_ = shotFired_ = false;
+    shotBuffer_ = raiseTime_ = gunRaise_ = 0.0f;
+    RefillAmmo();
     grounded_ = true;
     springs_.Reset();
 }
@@ -875,6 +944,457 @@ void Player::ResolveCollision(Vector3 center, float radius)
         position_.x = center.x + d.x;
         position_.z = center.z + d.z;
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Broń palna
+// ---------------------------------------------------------------------------------------------
+Vector3 Player::MuzzleWorld() const
+{
+    if (!weapon_) return position_;
+    return Vector3Transform(weapon_->muzzle, MatrixMultiply(weaponXf_, WorldMatrix()));
+}
+
+Vector3 Player::BarrelDirection() const
+{
+    const Matrix m = MatrixMultiply(weaponXf_, WorldMatrix());
+    return Vector3Normalize(Vector3Subtract(Vector3Transform({0.0f, 0.0f, 1.0f}, m), Vector3Transform({0.0f, 0.0f, 0.0f}, m)));
+}
+
+Player::Ammo Player::AmmoOf(const Weapon* gun) const
+{
+    if (!gun) return {};
+    const auto it = ammo_.find(gun);
+    if (it != ammo_.end()) return it->second;
+    const int loaded = std::min((int)gun->magazine, (int)gun->ammo);
+    return {loaded, std::max(0, (int)gun->ammo - loaded)};
+}
+
+float Player::ReloadProgress() const
+{
+    return IsReloading() && weapon_ ? Saturate(reloadTime_ / std::fmax(weapon_->reloadTime, 0.05f)) : 0.0f;
+}
+
+// Magazynek: cały zapas wchodzi naraz, niewystrzelone naboje nie przepadają.
+// Po jednym (strzelba): ruch powtarza się do pełna, a strzał go przerywa.
+void Player::UpdateReload(const InputState& in, bool hands, float dt)
+{
+    constexpr float kOut = 0.12f, kIn = 0.62f, kBolt = 0.82f;  // chwile ruchu, 0..1
+    emptyClick_ = false;
+    if (!hands || !HasGun() || weapon_->magazine <= 0.0f) { reloadTime_ = -1.0f; return; }
+
+    Ammo a = AmmoOf(weapon_);
+    const int size = (int)weapon_->magazine;
+    const bool single = weapon_->singleRounds > 0.0f;
+    if (!IsReloading()) {
+        if (in.attack && a.loaded == 0) { emptyClick_ = true; soundEvents_ |= SndEmpty; }
+        if (reloadBuffer_ > 0.0f && stun_ <= 0.0f && a.loaded < size && a.reserve > 0) {
+            reloadTime_ = reloadBuffer_ = 0.0f;
+            reloadDone_ = false;
+            reloadBolt_ = a.loaded == 0;
+        }
+        if (stun_ <= 0.0f) reloadBuffer_ = 0.0f;
+        return;
+    }
+    if (single && in.attack && a.loaded > 0) { reloadTime_ = -1.0f; return; }
+    if (stun_ > 0.0f) return;  // trafienie wstrzymuje ruch, nie zaczyna go od nowa
+
+    const float before = ReloadProgress();
+    reloadTime_ += dt;
+    const float now = ReloadProgress();
+    auto passed = [&](float t) { return before < t && now >= t; };
+    if (!single && passed(kOut)) soundEvents_ |= SndMagOut;
+    if (!reloadDone_ && now >= kIn) {
+        const int n = std::min(single ? 1 : size - a.loaded, a.reserve);
+        a.loaded += n;
+        a.reserve -= n;
+        ammo_[weapon_] = a;
+        reloadDone_ = true;
+        soundEvents_ |= SndMagIn;
+    }
+    const bool more = single && a.loaded < size && a.reserve > 0;
+    if (reloadBolt_ && !more && passed(kBolt)) soundEvents_ |= SndBolt;
+    if (now < 1.0f) return;
+    if (more) { reloadTime_ -= weapon_->reloadTime; reloadDone_ = false; }
+    else reloadTime_ = -1.0f;
+}
+
+void Player::UpdateGun(const InputState& in, float dt)
+{
+    shotFired_ = false;
+    sinceShot_ += dt;
+    shotBuffer_ = std::fmax(0.0f, shotBuffer_ - dt);
+    raiseTime_ = std::fmax(0.0f, raiseTime_ - dt);
+    const bool hands = HasGun() && alive_ && appear_ <= 0.0f && !IsDodging() && !blocking_ && !attacking_;
+    const bool ready = hands && stun_ <= 0.0f;
+    aiming_ = aimWanted_ && hands;  // trafienie nie przerywa celowania, tylko opóźnia strzał
+    UpdateReload(in, hands, dt);
+    const bool loaded = weapon_ && (weapon_->magazine <= 0.0f || AmmoOf(weapon_).loaded > 0);
+    if (!ready || !loaded || IsReloading()) shotBuffer_ = 0.0f;
+    else if (in.attack || (in.attackHeld && weapon_->automatic > 0.0f)) shotBuffer_ = kShotBuffer;
+
+    // w ruchu broń jest stale wycelowana tam, gdzie celownik
+    if (shotBuffer_ > 0.0f || IsReloading() || (ready && Vector2Length(in.move) > 0.1f)) raiseTime_ = kRaiseHold;
+    gunRaise_ = Approach(gunRaise_, hands && (aiming_ || raiseTime_ > 0.0f) ? 1.0f : 0.0f, dt / kRaiseTime);
+
+    const float pause = weapon_ ? weapon_->shotPause / std::fmax(baseAttackSpeed * attackSpeedBuff * weapon_->speed, 0.1f) : 0.0f;
+    if (dt > 0.0f && shotBuffer_ > 0.0f && gunRaise_ >= 1.0f && sinceShot_ >= pause) {
+        shotFired_ = true;
+        if (weapon_->magazine > 0.0f) {
+            Ammo a = AmmoOf(weapon_);
+            --a.loaded;
+            ammo_[weapon_] = a;
+        }
+        shotBuffer_ = 0.0f;
+        sinceShot_ = 0.0f;
+        soundEvents_ |= SndShot;
+    }
+}
+
+// Tułów z głową i rękami skręca się do celownika, a nogi idą dalej w swoją stronę.
+// Uda są dziećmi tułowia, więc dostają obrót przeciwny. Precyzyjne celowanie nie używa skrętu
+void Player::TwistToAim(float dt)
+{
+    twistW_ = Approach(twistW_, aiming_ ? 0.0f : 1.0f, dt / 0.15f);
+    const Vector3 to = Vector3Subtract(aimPoint_, position_);
+    const float raise = gunRaise_ * gunRaise_ * (3.0f - 2.0f * gunRaise_);
+    const float twist = Clamp(WrapAngle(std::atan2(to.x, to.z) - yaw_), -kMaxTwist, kMaxTwist) * raise * gunW_ * twistW_;
+    if (std::fabs(twist) < 0.001f) return;
+
+    RotateTorso(QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, twist));
+}
+
+// Obrót w układzie modelu. Biodra idą za tułowiem w połowie, wtedy spodnie nie odstają od pasa
+void Player::RotateTorso(Quaternion turn)
+{
+    lib_.ToGlobal(pose_, global_);
+    const int parent = lib_.Parent(bodyBone_);
+    const Quaternion parentInv = parent >= 0 ? QuaternionInvert(global_[parent].rotation) : QuaternionIdentity();
+    const Quaternion body = QuaternionMultiply(turn, global_[bodyBone_].rotation);
+    const Quaternion bodyInv = QuaternionInvert(body);
+    const Quaternion half = QuaternionSlerp(QuaternionIdentity(), turn, 0.5f);
+    const Vector3 pivot = global_[bodyBone_].translation;
+    for (int b : thighBones_) {
+        if (b < 0) continue;
+        const Vector3 hip = Vector3RotateByQuaternion(Vector3Subtract(global_[b].translation, pivot), half);
+        pose_[b].translation = Vector3RotateByQuaternion(hip, bodyInv);
+        pose_[b].rotation = QuaternionMultiply(bodyInv, global_[b].rotation);
+    }
+    pose_[bodyBone_].rotation = QuaternionMultiply(parentInv, body);
+}
+
+Quaternion Player::ReachArm(const int* arm, Vector3 target, Vector3 pole, float stretch)
+{
+    const Transform* bind = model_.skeleton.bindPose;
+    const LocalPose& rest = lib_.BindLocal();
+    const Vector3 s = global_[arm[0]].translation;
+    const float a = Vector3Length(rest[arm[1]].translation) * stretch;
+    const float b = Vector3Length(rest[arm[2]].translation) * stretch + Vector3Length(rest[axeBone_].translation);  // do środka dłoni
+    Vector3 d = Vector3Subtract(target, s);
+    const float len = Clamp(Vector3Length(d), std::fabs(a - b) + 0.05f, a + b - 0.01f);
+    d = Vector3Normalize(d);
+    const float along = (a * a + len * len - b * b) / (2.0f * len);
+    const Vector3 side = Vector3Normalize(Vector3Subtract(pole, Vector3Scale(d, Vector3DotProduct(pole, d))));
+    const Vector3 elbow = Vector3Add(s, Vector3Add(Vector3Scale(d, along), Vector3Scale(side, std::sqrt(std::fmax(0.0f, a * a - along * along)))));
+    const Vector3 hand = Vector3Add(s, Vector3Scale(d, len));
+    auto aimed = [&](int bone, Vector3 dir) {  // kość z pozy spoczynkowej obrócona tak, żeby biegła w tę stronę
+        const Vector3 was = Vector3RotateByQuaternion({0.0f, 1.0f, 0.0f}, bind[bone].rotation);
+        return QuaternionMultiply(QuaternionFromVector3ToVector3(was, Vector3Normalize(dir)), bind[bone].rotation);
+    };
+    const Quaternion upper = aimed(arm[0], Vector3Subtract(elbow, s));
+    const Quaternion fore = aimed(arm[1], Vector3Subtract(hand, elbow));
+    const Quaternion palm = aimed(arm[2], Vector3Subtract(hand, elbow));
+    tmp_[arm[0]].rotation = QuaternionMultiply(QuaternionInvert(global_[lib_.Parent(arm[0])].rotation), upper);
+    tmp_[arm[1]] = rest[arm[1]];
+    tmp_[arm[1]].translation = Vector3Scale(tmp_[arm[1]].translation, stretch);
+    tmp_[arm[1]].rotation = QuaternionMultiply(QuaternionInvert(upper), fore);
+    tmp_[arm[2]] = rest[arm[2]];
+    tmp_[arm[2]].translation = Vector3Scale(tmp_[arm[2]].translation, stretch);
+    tmp_[arm[2]].rotation = QuaternionMultiply(QuaternionInvert(fore), palm);
+    return palm;
+}
+
+// Ręce liczone na bieżąco (ramię i przedramię sięgają do chwytu), więc lufa patrzy dokładnie w cel,
+// a poza działa u każdej postaci i z każdą bronią palną
+void Player::ApplyGunPose(float dt)
+{
+    // unik, przewrót, blok i cios całym ciałem mają własne pozy
+    const bool show = HasGun() && alive_ && !IsDodging() && !blocking_ && !IsSpecial();
+    gunW_ = Approach(gunW_, show ? 1.0f : 0.0f, dt / 0.1f);
+    gunTwoW_ = Approach(gunTwoW_, IsTwoHanded() ? 1.0f : 0.0f, dt / 0.15f);
+    if (gunW_ <= 0.0f || !HasGun() || axeBone_ < 0 || bodyBone_ < 0) return;
+    for (const auto& arm : armBones_) for (int b : arm) if (b < 0) return;
+
+    TwistToAim(dt);
+    lib_.ToGlobal(pose_, global_);
+    const LocalPose& rest = lib_.BindLocal();
+    const Vector3 shoulderR = global_[armBones_[0][0]].translation, shoulderL = global_[armBones_[1][0]].translation;
+    const Vector3 mid = Vector3Scale(Vector3Add(shoulderR, shoulderL), 0.5f);
+    const float width = Vector3Distance(shoulderR, shoulderL) * 0.5f;
+
+    // kierunek lufy w układzie modelu (przód +Z, prawa -X); ręka nie sięga za plecy
+    const Vector3 eye = {position_.x, position_.y + mid.y * modelScale, position_.z};
+    const Vector3 to = Vector3Subtract(aimPoint_, eye);
+    const float yaw = Clamp(WrapAngle(std::atan2(to.x, to.z) - yaw_), -1.7f, 1.7f);
+    const float up = Clamp(std::atan2(to.y, std::hypot(to.x, to.z)), -1.0f, 1.0f);
+    const float raise = gunRaise_ * gunRaise_ * (3.0f - 2.0f * gunRaise_);
+    const float recoil = std::fmax(0.0f, 1.0f - sinceShot_ / 0.16f);
+    // przeładowanie: broń bliżej piersi, lufą w górę, a lewa dłoń sięga do pasa po naboje i wraca do broni
+    reloadW_ = Approach(reloadW_, IsReloading() ? 1.0f : 0.0f, dt / 0.15f);
+    if (IsReloading()) reloadPhase_ = ReloadProgress();
+    const float rw = reloadW_ * reloadW_ * (3.0f - 2.0f * reloadW_);
+    const float pitch = Lerp(Lerp(-0.55f, up, raise) + 0.22f * recoil * recoil, 0.45f, rw);
+    const Quaternion turn = QuaternionMultiply(QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, yaw * raise),
+                                               QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, -pitch));
+    auto at = [&](Vector3 base, Vector3 raised, Vector3 low) {  // raised: w układzie lufy, low: w układzie postaci
+        raised.z -= 0.25f * recoil * recoil;
+        return Vector3Lerp(Vector3Add(base, low), Vector3Add(base, Vector3RotateByQuaternion(raised, turn)), raise);
+    };
+    const bool longGun = weapon_->twoHandsOnly > 0.0f;
+    const Vector3 one = at(shoulderR, {0.2f, 0.0f, 1.75f}, {0.0f, -0.95f, 1.1f});
+    const Vector3 two = longGun ? at(mid, {-width * 0.35f, -0.25f, 1.05f}, {-width * 0.4f, -0.85f, 0.95f})
+                                : at(mid, {-0.1f, -0.05f, 1.5f}, {-0.1f, -0.95f, 1.2f});
+    const Quaternion facing = QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, yaw * raise);
+    auto near = [&](Vector3 v) { return Vector3Add(mid, Vector3RotateByQuaternion(v, facing)); };
+    const Vector3 grip = Vector3Lerp(Vector3Lerp(one, two, gunTwoW_),
+                                     near(longGun ? Vector3{-width * 0.6f, -0.5f, 0.8f} : Vector3{-width * 0.35f, -0.4f, 1.15f}), rw);
+
+    tmp_ = pose_;
+    const Quaternion palm = ReachArm(armBones_[0], grip, {-0.45f, -1.0f, 0.0f});
+    tmp_[axeBone_] = rest[axeBone_];
+    tmp_[axeBone_].rotation = QuaternionMultiply(QuaternionInvert(palm), QuaternionMultiply(turn, gripRot_));
+    const float left = std::fmax(gunTwoW_, rw);
+    if (left > 0.0f) {
+        // druga dłoń sięga do broni tam, gdzie ona naprawdę jest (prawa ręka mogła nie sięgnąć celu)
+        std::vector<Transform> now;
+        lib_.ToGlobal(tmp_, now);
+        const float s = axeScale * weapon_->scale;
+        const float arm = Vector3Length(rest[armBones_[1][1]].translation) + Vector3Length(rest[armBones_[1][2]].translation) +
+                          Vector3Length(rest[axeBone_].translation) - 0.02f;
+        Vector3 hold;
+        for (float t = 1.0f; t > 0.25f; t -= 0.05f) {  // łoże za daleko: chwyta tak daleko, jak sięga
+            hold = Vector3Add(now[axeBone_].translation,
+                              Vector3RotateByQuaternion({weapon_->offHand.x * s, weapon_->offHand.y * s, weapon_->offHand.z * s * t}, turn));
+            if (Vector3Distance(hold, shoulderL) <= arm) break;
+        }
+        if (rw > 0.0f) {
+            const Vector3 port = longGun ? Vector3{0.0f, -0.05f, weapon_->offHand.z * 0.5f} : Vector3{0.0f, -0.3f, 0.0f};
+            const Vector3 atGun = Vector3Add(now[axeBone_].translation, Vector3RotateByQuaternion(Vector3Scale(port, s), turn));
+            const Vector3 belt = near({width * 0.9f, -1.25f, 0.45f});
+            // 0 = przy broni, 1 = przy pasie: dłoń zabiera magazynek, sięga po nowy i wkłada go
+            const float p = reloadPhase_;
+            const float down = p < 0.35f ? Saturate((p - 0.1f) / 0.25f) : 1.0f - Saturate((p - 0.35f) / 0.27f);
+            hold = Vector3Lerp(hold, Vector3Lerp(atGun, belt, down * down * (3.0f - 2.0f * down)), rw);
+        }
+        ReachArm(armBones_[1], hold, {0.45f, -1.0f, 0.0f});
+    }
+    const int right[4] = {armBones_[0][0], armBones_[0][1], armBones_[0][2], axeBone_};
+    std::vector<float> mask(pose_.size(), 0.0f);
+    for (int b : right) mask[b] = 1.0f;
+    for (int b : armBones_[1]) mask[b] = left;
+    BlendPoseMasked(pose_, tmp_, gunW_, mask);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Biała broń oburącz
+// ---------------------------------------------------------------------------------------------
+namespace {
+constexpr float kSwingWindup = 0.62f;       // część czasu do trafienia, w której broń idzie za plecy
+constexpr float kSwingFollow = B(1.5f);     // s po fazie trafienia, w których zamach dobiega do końca
+constexpr float kSwingBack = 125.0f * DEG2RAD, kSwingBackLight = 105.0f * DEG2RAD;  // cofnięcie: broń dwuręczna i jednoręczna
+constexpr float kSwingThrough = 100.0f * DEG2RAD;
+constexpr float kHoldReturn = 0.35f;        // s powrotu do postawy
+constexpr float kHandGap = 0.3f;            // jednostki modelu między ciałem a dłońmi
+float Smooth(float t) { t = Saturate(t); return t * t * (3.0f - 2.0f * t); }
+} // namespace
+
+// Promień ciała na wysokości rąk i głowy. Brzuch, czapka czy cygaro mają się mieścić za dłońmi
+void Player::MeasureBody()
+{
+    bodyRadius_ = 1.0f;
+    if (bodyBone_ < 0 || armBones_[0][0] < 0) return;
+    const Transform* bind = model_.skeleton.bindPose;
+    const float shoulder = bind[armBones_[0][0]].translation.y;
+    std::vector<float> r;
+    for (int m = 0; m < model_.meshCount; ++m) {
+        const Mesh& mesh = model_.meshes[m];
+        if (!mesh.boneIndices || !mesh.boneWeights) continue;
+        for (int v = 0; v < mesh.vertexCount; ++v) {
+            const float x = mesh.vertices[v * 3], y = mesh.vertices[v * 3 + 1], z = mesh.vertices[v * 3 + 2];
+            if (mesh.boneIndices[v * 4] != bodyBone_ || mesh.boneWeights[v * 4] < 0.5f) continue;
+            if (z > 0.0f && y > shoulder - 1.4f && y < shoulder + 0.6f) r.push_back(std::hypot(x, z));
+        }
+    }
+    if (r.empty()) return;
+    // 95. centyl: pojedyncze wystające detale nie odsuwają rąk
+    std::nth_element(r.begin(), r.begin() + r.size() * 95 / 100, r.end());
+    bodyRadius_ = Clamp(r[r.size() * 95 / 100], 0.6f, 2.2f);
+}
+
+Player::Hold Player::MakeHold(Vector3 pos, Vector3 along, Vector3 edge, float twist, float lean)
+{
+    const Vector3 y = Vector3Normalize(along);
+    const Vector3 z = Vector3Normalize(Vector3Subtract(edge, Vector3Scale(y, Vector3DotProduct(edge, y))));
+    const Vector3 x = Vector3CrossProduct(y, z);
+    const Matrix m = {x.x, y.x, z.x, 0.0f,
+                      x.y, y.y, z.y, 0.0f,
+                      x.z, y.z, z.z, 0.0f,
+                      0.0f, 0.0f, 0.0f, 1.0f};
+    return {pos, QuaternionFromMatrix(m), twist, lean};
+}
+
+Player::Hold Player::BlendHold(const Hold& a, const Hold& b, float t)
+{
+    return {Vector3Lerp(a.pos, b.pos, t), QuaternionSlerp(a.rot, b.rot, t), Lerp(a.twist, b.twist, t), Lerp(a.lean, b.lean, t)};
+}
+
+// Postawa: broń na ukos przed sobą, głowicą w górę. pos.y liczone od barków
+Player::Hold Player::RestHold() const
+{
+    return MakeHold({-0.25f, -0.75f, bodyRadius_ + kHandGap}, {-0.3f, 0.85f, 0.5f}, {0.0f, -0.4f, 1.0f}, -0.12f, 0.0f);
+}
+
+// Blok trzonkiem w poprzek drogi ciosu (0 lewa, 1 lewa góra, 2 prawa, 3 prawa góra)
+Player::Hold Player::BlockHold(int dir) const
+{
+    const float z = bodyRadius_ + kHandGap + 0.15f;
+    switch (dir) {
+        case 0:  return MakeHold({0.45f, -0.5f, z}, {0.15f, 1.0f, 0.1f}, {0.3f, 0.0f, 1.0f}, 0.3f, 0.0f);
+        case 1:  return MakeHold({-0.35f, 0.25f, z}, {0.9f, 0.4f, 0.15f}, {0.0f, 0.3f, 1.0f}, 0.1f, -0.05f);
+        case 2:  return MakeHold({-0.7f, -0.5f, z}, {-0.15f, 1.0f, 0.1f}, {-0.3f, 0.0f, 1.0f}, -0.3f, 0.0f);
+        default: return MakeHold({0.2f, 0.25f, z}, {-0.9f, 0.4f, 0.15f}, {0.0f, 0.3f, 1.0f}, -0.1f, -0.05f);
+    }
+}
+
+// Zamach: broń krąży w jednej płaszczyźnie wokół tułowia, a tułów skręca się razem z nią.
+// k: -1 = cofnięta za plecy, 0 = na wprost, 1 = koniec zamachu
+Player::Hold Player::SwingHold(float k) const
+{
+    const bool flat = atk_.anim != AtkStand1 && atk_.anim != AtkStand2;
+    const bool fromRight = atk_.anim == AtkStand1 || atk_.anim == AtkLeft1 || atk_.anim == AtkRight2;
+    const float side = fromRight ? 1.0f : -1.0f;  // +1: z prawej w lewo
+
+    const Vector3 ahead = Vector3Normalize({0.0f, flat ? 0.02f : 0.12f, 1.0f});
+    Vector3 across = flat ? Vector3{side, -0.08f, 0.0f} : Vector3{0.75f * side, -0.66f, 0.0f};
+    across = Vector3Normalize(Vector3Subtract(across, Vector3Scale(ahead, Vector3DotProduct(across, ahead))));
+    const float a = k < 0.0f ? k * (IsHeavy() ? kSwingBack : kSwingBackLight) : k * kSwingThrough;
+    const Vector3 along = Vector3Add(Vector3Scale(ahead, std::cos(a)), Vector3Scale(across, std::sin(a)));
+    const Vector3 edge = Vector3Add(Vector3Scale(ahead, -std::sin(a)), Vector3Scale(across, std::cos(a)));
+
+    const float yaw = side * k * 0.8f, r = bodyRadius_ + kHandGap + 0.3f * (1.0f - std::fabs(k));
+    const float y = flat ? -0.55f : k < 0.0f ? Lerp(-0.5f, 0.5f, -k) : Lerp(-0.5f, -1.1f, k);
+    const float power = IsHeavy() ? 1.0f : 0.8f;
+    return MakeHold({std::sin(yaw) * r, y, std::cos(yaw) * r}, along, edge, side * k * 0.8f * power,
+                    (k < 0.0f ? 0.12f * k : 0.0f) + (flat ? 0.08f : 0.26f) * power * Saturate(k + 0.4f));
+}
+
+// Wypad: broń cofa się do biodra i idzie prosto w przód
+Player::Hold Player::LungeHold(float t) const
+{
+    const float out = t < atk_.hitStart * 0.6f ? -Smooth(t / (atk_.hitStart * 0.6f)) : Lerp(-1.0f, 1.0f, Smooth((t - atk_.hitStart * 0.6f) / (atk_.hitStart * 0.5f)));
+    return MakeHold({-0.4f, -0.8f, bodyRadius_ + kHandGap + (out > 0.0f ? 0.7f * out : 0.0f)}, {0.12f, 0.1f, 1.0f}, {0.0f, -1.0f, 0.1f},
+                    0.3f * out, 0.0f);
+}
+
+void Player::ApplyTwoHandPose(float dt)
+{
+    const bool show = weapon_ && !HasGun() && IsTwoHanded();
+    holdW_ = Approach(holdW_, show ? 1.0f : 0.0f, dt / 0.15f);
+    if (holdW_ <= 0.0f) { holdKey_ = -1; return; }
+    if (!weapon_ || HasGun() || axeBone_ < 0 || bodyBone_ < 0) return;
+    for (const auto& arm : armBones_) for (int b : arm) if (b < 0) return;
+
+    // 1) Dokąd idzie broń. Każda zmiana ruchu zaczyna się tam, gdzie broń właśnie jest
+    const bool swing = attacking_ && !IsKicking();
+    const int key = swing ? 100 + swingId_ : blocking_ ? 1 + blockDir_ : 0;
+    if (key != holdKey_) {
+        holdBlend_ = holdKey_ < 0 ? 0.0f : blocking_ ? 0.1f : holdKey_ >= 100 ? kHoldReturn : 0.2f;
+        holdFrom_ = hold_;
+        holdKey_ = key;
+        holdTime_ = 0.0f;
+    }
+    holdTime_ += dt;
+    if (swing && !IsLunging()) {
+        const float back = atk_.hitStart * kSwingWindup, end = atk_.hitEnd + kSwingFollow;
+        if (atkTime_ < back) hold_ = BlendHold(holdFrom_, SwingHold(-1.0f), Smooth(atkTime_ / back));
+        else hold_ = SwingHold(Lerp(-1.0f, 1.0f, Smooth((atkTime_ - back) / (end - back))));
+    } else {
+        const Hold to = swing ? LungeHold(atkTime_) : blocking_ ? BlockHold(blockDir_) : RestHold();
+        hold_ = BlendHold(holdFrom_, to, holdBlend_ > 0.0f && !IsLunging() ? Smooth(holdTime_ / holdBlend_)
+                                                                          : IsLunging() ? Smooth(atkTime_ / 0.08f) : 1.0f);
+    }
+
+    // 2) Tułów: najpierw skręt, potem pochylenie w stronę, w którą patrzy
+    const float w = Smooth(holdW_);
+    const Quaternion twist = QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, hold_.twist * w);
+    RotateTorso(QuaternionMultiply(twist, QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, hold_.lean * w)));
+
+    // 3) Barki wysuwają się do przodu, tym bardziej, im szersza postać (inaczej dłonie nie spotkają się przed brzuchem)
+    const Transform* bind = model_.skeleton.bindPose;
+    const LocalPose& rest = lib_.BindLocal();
+    const Vector3 bodyBind = bind[bodyBone_].translation;
+    tmp_ = pose_;
+    const float width = std::fabs(bind[armBones_[0][0]].translation.x);
+    const float forward = Clamp((width - 0.8f) * 0.75f, 0.0f, 0.8f);
+    for (int s = 0; s < 2; ++s) {
+        const int b = armBones_[s][0];
+        const Vector3 at = Vector3Subtract(bind[b].translation, bodyBind);
+        const Vector3 moved = Vector3RotateByAxisAngle(at, {0.0f, 1.0f, 0.0f}, s == 0 ? forward : -forward);
+        tmp_[b].translation = Vector3RotateByQuaternion(moved, QuaternionInvert(bind[bodyBone_].rotation));
+    }
+    lib_.ToGlobal(tmp_, global_);
+
+    // 4) Broń z układu tułowia do układu modelu
+    const Quaternion torso = QuaternionMultiply(global_[bodyBone_].rotation, QuaternionInvert(bind[bodyBone_].rotation));
+    const float shoulderY = bind[armBones_[0][0]].translation.y;
+    Vector3 pos = Vector3Add(global_[bodyBone_].translation,
+                             Vector3RotateByQuaternion({hold_.pos.x, hold_.pos.y + shoulderY - bodyBind.y, hold_.pos.z}, torso));
+    Quaternion rot = QuaternionMultiply(torso, hold_.rot);
+    const float scale = axeScale * weapon_->scale;
+
+    // 5) Obie dłonie muszą dosięgnąć trzonka: broń przysuwa się do barków, resztę dokłada lekko wydłużone ramię
+    constexpr float kStretch = 1.12f;
+    const Vector3 shoulders[2] = {global_[armBones_[0][0]].translation, global_[armBones_[1][0]].translation};
+    const float arm = (Vector3Length(rest[armBones_[0][1]].translation) + Vector3Length(rest[armBones_[0][2]].translation)) * kStretch +
+                      Vector3Length(rest[axeBone_].translation) - 0.02f;
+    const Vector3 off = Vector3RotateByQuaternion(Vector3Scale(weapon_->offHand, scale), rot);
+    for (int i = 0; i < 12; ++i) {
+        for (int s = 0; s < 2; ++s) {
+            const Vector3 hand = s == 0 ? pos : Vector3Add(pos, off);
+            const Vector3 d = Vector3Subtract(shoulders[s], hand);
+            const float len = Vector3Length(d);
+            if (len > arm) pos = Vector3Add(pos, Vector3Scale(d, (len - arm) / len));
+        }
+    }
+    // głowica nie wchodzi w ziemię: broń unosi się wokół prawej dłoni
+    const Vector3 head = Vector3RotateByQuaternion({0.0f, weapon_->hitPoint.y * scale * 1.2f, 0.0f}, rot);
+    const float low = 0.45f - pos.y;
+    if (!jumping_ && !IsDodging() && head.y < low) {
+        const float len = Vector3Length(head), flat = std::hypot(head.x, head.z);
+        if (flat > 0.01f && std::fabs(low) < len) {
+            const float want = std::sqrt(len * len - low * low) / flat;
+            rot = QuaternionMultiply(QuaternionFromVector3ToVector3(Vector3Normalize(head), Vector3Normalize({head.x * want, low, head.z * want})), rot);
+        }
+    }
+
+    // 6) Ręce i broń
+    auto pole = [&](float x) { return Vector3RotateByQuaternion({x, -1.0f, -0.1f}, torso); };
+    auto stretch = [&](Vector3 hand, Vector3 shoulder) {
+        const float natural = arm / kStretch;
+        return Clamp(Vector3Distance(hand, shoulder) / natural, 1.0f, kStretch);
+    };
+    const Quaternion palm = ReachArm(armBones_[0], pos, pole(-0.7f), stretch(pos, shoulders[0]));
+    tmp_[axeBone_] = rest[axeBone_];
+    tmp_[axeBone_].rotation = QuaternionMultiply(QuaternionInvert(palm), QuaternionMultiply(rot, gripRot_));
+    std::vector<Transform> now;
+    lib_.ToGlobal(tmp_, now);
+    const Vector3 second = Vector3Add(now[axeBone_].translation, Vector3RotateByQuaternion(Vector3Scale(weapon_->offHand, scale), rot));
+    ReachArm(armBones_[1], second, pole(0.7f), stretch(second, shoulders[1]));
+
+    std::vector<float> mask(pose_.size(), 0.0f);
+    for (const auto& a : armBones_) for (int b : a) mask[b] = 1.0f;
+    mask[axeBone_] = 1.0f;
+    BlendPoseMasked(pose_, tmp_, w, mask);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -936,6 +1456,9 @@ void Player::BuildPose(float dt)
         BlendPose(pose_, tmp_, w);
     }
 
+    // Broń palna trzymana w dłoniach; blok i kopnięcie są ważniejsze
+    ApplyGunPose(dt);
+
     // 4) Blok - ręce + skręt tułowia, mieszanie między 4 pozami
     float bsum = 0.0f;
     for (int i = 0; i < 4; ++i) bsum += blockW_[i];
@@ -949,14 +1472,14 @@ void Player::BuildPose(float dt)
             else BlendPose(tmp2_, tmp_, blockW_[i] / (acc + blockW_[i]));
             acc += blockW_[i];
         }
-        ApplyUpperBody(tmp2_, Saturate(bsum));
+        ApplyUpperBody(tmp2_, Saturate(bsum) * (1.0f - holdW_));
     }
 
     // 5) Atak - ręce + skręt tułowia
     if (attacking_ && !IsSpecial()) {
         const float w = Saturate(atkFadeIn_ / 0.06f) * Saturate((Seconds(atk_.anim) - atkTime_) / 0.2f);
         lib_.Sample(anim_[atk_.anim], atkTime_ * kFps, false, tmp_);
-        ApplyUpperBody(tmp_, w);
+        ApplyUpperBody(tmp_, w * (1.0f - holdW_));
     }
 
     // 6) Wypad i kopnięcie - całe ciało. Po przerwaniu poza gaśnie, zamiast przeskoczyć
@@ -975,6 +1498,9 @@ void Player::BuildPose(float dt)
         }
         BlendPose(pose_, tmp_, specialW_);
     }
+
+    // Biała broń w obu rękach: postawa, blok i zamachy zamiast tych z animacji
+    ApplyTwoHandPose(dt);
     basePose_ = pose_;
 
     // 7) Luźne elementy (kości fiz_*)
@@ -1008,6 +1534,7 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     // Martwy / ogłuszony: ignoruj sterowanie
     InputState in = rawIn;
     attackBuffer_ = std::fmax(0.0f, attackBuffer_ - dt);
+    reloadBuffer_ = rawIn.reload ? 0.6f : std::fmax(0.0f, reloadBuffer_ - dt);
     if (alive_ && stun_ > 0.0f && rawIn.attack) attackBuffer_ = attackBufferTime;  // zapamiętaj atak z ogłuszenia
     if (!alive_ || stun_ > 0.0f || appear_ > 0.0f) in = InputState{};
     else if (attackBuffer_ > 0.0f && !attacking_) { in.attack = true; attackBuffer_ = 0.0f; }
@@ -1024,6 +1551,7 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     UpdateDodge(in, cam, dt);
     UpdateBlock(in, dt);
     UpdateAttack(in, cam, dt);
+    UpdateGun(in, dt);
     UpdateJump(in, dt);
     UpdateLocomotion(in, cam, dt);
     BuildPose(dt);
@@ -1057,6 +1585,9 @@ std::string Player::DebugState() const
     }
     if (attacking_) { s += " + "; s += kNames[atk_.anim]; }
     if (blocking_) { s += " + Blok "; s += kBlockNames[blockDir_]; }
+    if (HasGun() || IsTwoHanded()) s += IsTwoHanded() ? " + oburacz" : " + jednoracz";
+    if (aiming_) s += " + celuje";
+    if (IsReloading()) s += " + przeladowuje";
     if (lockOn_) s += "  [LOCK]";
     return s;
 }

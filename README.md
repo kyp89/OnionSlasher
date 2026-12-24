@@ -8,6 +8,9 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 |---|---|
 | `cebula_gracz.glb` | player (onion, starts with the sword) |
 | `cebula_bohaterka.glb` | heroine, the second playable character (without this file the game shows `cebula.glb`) |
+| `cebula_gracz_swieta.glb`, `cebula_bohaterka_swieta.glb`, `cebula_bohaterka_swieta_krotka.glb` | Christmas outfits: hero, heroine in a long and in a short dress (an outfit without its file is not offered) |
+| `cebula_gracz_budowlaniec.glb`, `cebula_bohaterka_budowlaniec.glb` | builder outfits for both characters |
+| `cebula_*_gornik_galowy.glb`, `cebula_*_gornik.glb` | miner outfits for both characters: gala (miners' orchestra) and work |
 | `cebula.glb` | previous onion, temporary model for the heroine |
 | `dynia.glb` | enemy variant: pumpkin + baseball bat |
 | `burak_reworked.glb` | enemy variant: beet + axe |
@@ -15,16 +18,21 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `burak_zly.glb` | enemy variant: angry shirtless beet + crowbar |
 | `burak_okularnik.glb` | enemy variant: big-bellied beet with square glasses + entrenching shovel |
 | `burak_zaspany.glb` | enemy variant: sleepy big-bellied beet + sword |
-| `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, and their settings |
+| `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, pistol, rifle, shotgun, pickaxe, shovel, sledgehammer, and their settings |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | sounds (all CC0), their volumes and the list of events |
+| `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | gamepad button icons (Kenney, CC0) and the choice of the set |
 | `muzyka/*.ogg` + `muzyka/muzyka.ini` | music, its volume and the track lists; credits in `muzyka/AUTORZY.txt` |
-| `mapy/mapy.ini` + `mapy/<name>/` | maps from Blender: the choice, layout and blocks |
+| `mapy/mapy.ini` + `mapy/<name>/` | maps from Blender: default map and menu names, layout, blocks, picture |
 | `fizyka.ini` | physics of the headband, hair and other loose parts |
 | `burak.glb` | old beet model (unused for now) |
 
 All characters share the beet's skeleton and animations. The weapon is attached to the `bron` bone (`siekiera` in `burak.glb`); each weapon is a single file with its grip at (0,0,0) that fits every character. The models are exported by the Blender add-on `blender_plugins/claude_workdir/addons/claude_onionslasher_export.py` (N panel > OnionSlasher).
 
 *[Wersja polska](README.pl.md)*
+
+## Gamepad button icons
+
+Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) follows the name of the connected gamepad; without one it is PlayStation. Steam and DS4Windows present a PlayStation pad as an Xbox one, so set `zestaw = ps` in [assets/przyciski/przyciski.ini](assets/przyciski/przyciski.ini) then (F5 reloads it). In `src/Lang.cpp` a button is a name in braces, e.g. `R / {square}`; draw such text with `icons::Draw` (`src/ButtonIcons.cpp`).
 
 ## Controls
 
@@ -39,17 +47,26 @@ All characters share the beet's skeleton and animations. The weapon is attached 
 | Block (pressed just in time = parry) | RMB (hold) | L1 (hold) |
 | Lunge: a leaping weapon thrust | forward dodge + attack (within 0.2 s, either order) | same |
 | Kick: pushes the enemy back | hold block + attack | same |
-| Switch weapon (not mid-swing) | E = next, 1–5 = pick one | D-pad up |
+| Switch weapon (not mid-swing) | E = next, 1–9 = pick one | D-pad up |
+| Weapon wheel (slows the game, release to pick): guns left, melee right | hold F + mouse | hold Triangle / Y + left stick |
+| Weapon wheel: next / previous weapon in the category | mouse wheel down / up | R1 / R2 |
+| Guns: shoot | LMB | R1 |
+| Guns: aim over the shoulder | RMB (hold) | L2 (hold) |
+| Guns: block | Q / middle button (hold) | L1 (hold) |
+| Weapon in one / two hands (pistol and melee, not mid-swing) | F (tap) | Triangle / Y (tap) |
+| Guns: reload (never automatic) | R | Square |
 | Lock on enemy (with several: the one closest to the screen centre) | Q / middle button (hold) | L2 (hold) |
 | Zoom | mouse wheel | D-pad right / left |
 | Language | L | Share / Select |
 | Mouse cursor | TAB (Windows) | – |
 | Music: next track, on / off | N, M | – |
 | Reload the .ini files | F5 (Windows) | – |
-| Menu: settings, controls, quit | Esc | Options / Start |
+| Menu: settings, controls, start over, return to menu, quit | Esc | Options / Start |
 | Test info (show / hide) | F1 | – |
 
-The game asks for the language (Polish / English) at start and then for the character: hero or heroine (arrows, 1–2, mouse or gamepad). Both choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
+The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, or a miner in gala or work clothes; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
+
+In the in-game menu (Esc) "Start over" restarts from the first fight with the same character, and "Return to menu" ends the run and goes back to the character screen. One run is the `Play` function in `src/main.cpp`: its state is local variables, so new ones reset by themselves.
 
 ## Display and resolution
 
@@ -95,15 +112,54 @@ The list lives in [assets/bronie/bronie.ini](assets/bronie/bronie.ini): damage, 
 2. export it to `assets/bronie/` (`blender_plugins/claude_workdir/tools/export_bronie.py`),
 3. add a section to `bronie.ini`. The game code stays unchanged.
 
+### Two-handed weapons and grip
+
+The pickaxe, shovel and sledgehammer (`dwurecz = 1` in `bronie.ini`) are always held in two hands. A tap of F or Triangle / Y moves any other melee weapon into both hands. The same rules apply to the player and the enemies.
+
+| | Damage | Swing speed | Stamina cost | Focus drained |
+|---|---|---|---|---|
+| one-handed weapon | 0.75–1.3 | 0.8–1.35 | 0.75–1.2 | 1 |
+| the same weapon in two hands | ×1.35 | ×0.8 | ×1.3 | ×1.4 |
+| shovel | 1.9 | 0.62 | 1.6 | 1.7 |
+| pickaxe | 2.2 | 0.55 | 1.8 | 2 |
+| sledgehammer | 2.6 | 0.48 | 2.1 | 2.5 |
+
+- Blocking or parrying with a weapon held in one hand does not stop a two-handed weapon: the hit lands as if there were no block ("BLOCK TOO WEAK!"). A two-handed weapon, or a one-handed one held in both hands, stops it.
+- Weapon numbers are in `bronie.ini` (`skupienie`, `dwurecz`, `druga_dlon`), the two-hand grip multipliers in `ustawienia.ini`, section `[dwurecz]`.
+- Three of the beets randomly bring either their usual weapon or a sledgehammer, pickaxe or shovel (the `heavy` list in `src/main.cpp`). When the player holds a two-handed weapon, some enemies (`szansa_dwurecz` in `[ai]`) take theirs in both hands and the rest only dodge.
+- The game computes the poses and swings (`Player::ApplyTwoHandPose`), so no animations are needed. A new two-handed weapon needs its right-hand grip at (0,0,0) and the left-hand point in `druga_dlon`.
+
+### Guns
+
+Damage, time between shots and range live in `bronie.ini`; accuracy and movement speed in `ustawienia.ini`, section `[strzelanie]`. F5 reloads both.
+
+| Pistol | Accuracy, one hand | Accuracy, two hands | Speed, one hand | Speed, two hands |
+|---|---|---|---|---|
+| standing | 50% | 80% | – | – |
+| walking | 40% | 70% | normal walk | 50% slower than one hand |
+| running | 25% | 40% | normal run | 30% slower than one hand |
+| aiming, standing | 75% | 90% | – | – |
+| aiming, walking | 75% | 80% | half the normal walk | 50% slower than one hand |
+
+- Accuracy is the chance to hit when an enemy is in the line of fire. Without aiming the game picks the enemy closest to the view direction (`kat_bez_celowania`); with aiming the crosshair decides.
+- While moving, the gun always points at the crosshair and the legs go their own way. Running up to 95° away from the crosshair is a forward run with a twisted torso; beyond that the character runs backwards (the run animation played in reverse). Code: `Player::UpdateLocomotion`, `Player::TwistToAim`.
+- Blocking does not stop bullets, map walls do. Shots cost no stamina. There is no lunge; the kick works.
+- Ammo (`bronie.ini`: `magazynek`, `naboje`, `przeladowanie`, `po_jednym`): pistol 18 and 5 magazines, rifle 30 and 3 magazines, shotgun 8 and 20 shells, always including what is loaded. Everything is refilled after a round (the whole pool defeated) and when the player respawns. Unused rounds are not lost. The shotgun loads one shell at a time and a shot interrupts it. Dodging, blocking, kicking and switching weapons cancel a reload, getting hit only pauses it. Code: `Player::UpdateReload`.
+- The rifle (automatic) and the shotgun (8 pellets) are always held in two hands and use the two-handed numbers.
+- A new gun: `rodzaj = palna` in `bronie.ini`. The model has its grip at (0,0,0), in Blender the barrel along -Y and up along +Z. The game computes the arm pose (`Player::ApplyGunPose`), no animation needed.
+- Code: `src/Shooting.cpp` (hits), `include/GunRules.hpp` (accuracy and speeds), `src/WeaponWheel.cpp` (weapon wheel).
+
 ### Maps from Blender
 
-A map is laid out in Blender and the game assembles it from blocks. A block (house, street lamp, piece of track) is one `.glb` file, loaded once and drawn in many places. The layout is a list in `assets/mapy/<name>/uklad.mapa`. [assets/mapy/mapy.ini](assets/mapy/mapy.ini) picks the map: `mapa = probna_ulica`, and an empty `mapa =` is the green arena. F5 works here too.
+A map is laid out in Blender and the game assembles it from blocks. A block (house, street lamp, piece of track) is one `.glb` file, loaded once and drawn in many places. The layout is a list in `assets/mapy/<name>/uklad.mapa`. The map is chosen in the menu, after the character (`src/MapMenu.cpp`). Every folder with `uklad.mapa` shows up there. The `[nazwy]` section of [assets/mapy/mapy.ini](assets/mapy/mapy.ini) sets names and order, and the picture is `podglad.png` in the map folder. `mapa =` in that file is the map selected at first (empty = green arena). F5 reloads the current map, or switches when `mapa =` has changed (the Blender export does that).
 
 The add-on is `blender_plugins/claude_workdir/addons/claude_onionslasher_mapa.py`, panel N > OnionSlasher > Mapa: collections `MAPA` (what is in the game) and `KLOCKI` (block originals), collisions (box, cylinder, invisible walls), `START` and `WROG` (enemy) markers, export. 1 Blender unit = 1 m.
 
 - The ground is flat, at height 0. There are no stairs, ramps or climbing yet.
 - A material is one colour or one texture.
 - Enemies walk around single obstacles; they may get stuck in U-shaped corners.
+- An object between the camera and the player turns semi-transparent (rocks and bushes in the green arena too). `krycie_przeszkod` in `[gra]` sets its opacity: 0 = invisible, 1 = off. Only buildings (wider than 3.5 m) and invisible walls still pull the camera in; with `krycie_przeszkod = 1` cars, the kiosk and the tram do too. Code: `src/SeeThrough.cpp`.
+- Sky colour and fog are set per map in the add-on panel (the `niebo` line in `uklad.mapa`).
 - Code: `src/GameMap.cpp`.
 
 ### Sounds

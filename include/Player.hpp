@@ -2,10 +2,13 @@
 
 #include <raylib.h>
 #include <cmath>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "AnimPose.hpp"
+#include "GripRules.hpp"
+#include "GunRules.hpp"
 #include "SpringBones.hpp"
 #include "Weapons.hpp"
 
@@ -16,7 +19,8 @@ class ThirdPersonCamera;
 // i przeciwników (przeciwnika steruje AI, patrz Dummy). Wszystkie modele mają ten sam szkielet
 // i animacje co burak (kopie riga i akcji buraka z Blendera).
 //  - chód 8-kierunkowy (przód / tył / boki, płynnie mieszane), postać patrzy tam, gdzie kamera
-//  - bieg (sprint): postać obraca się w stronę ruchu
+//  - bieg (sprint): postać obraca się w stronę ruchu; z bronią palną tylko nogi, a góra ciała zostaje
+//    zwrócona do celownika, więc wycofując się biegnie tyłem
 //  - skok, unik (odskok w 4 kierunkach), drugi szybki unik z wychylonym kierunkiem = przewrót
 //    (tylko postacie z animacjami Przewrot_*)
 //  - wypad (unik w przód + atak) i kopnięcie (trzymany blok + atak) całym ciałem
@@ -24,6 +28,10 @@ class ThirdPersonCamera;
 //  - ataki i bloki tylko górną połową ciała (można je robić w ruchu)
 //  - broń to osobny model, przypinany co klatkę do kości "bron" (starszy burak.glb: "siekiera");
 //    pasuje do każdej postaci i można ją zmienić w trakcie gry (SetWeapon, lista w Weapons.hpp)
+//  - broń palna: strzały zamiast ciosów, jednorącz albo oburącz, celowanie (SetAim). Pozę rąk liczy
+//    ApplyGunPose, więc nie potrzeba do niej animacji. O trafieniu decyduje Shooting.hpp
+//  - biała broń oburącz: kilof, łopata i młot zawsze, pozostałe po zmianie chwytu. Pozy i zamachy liczy
+//    ApplyTwoHandPose (bez animacji), a o liczbach decydują bronie.ini i GripRules.hpp
 //  - luźne elementy (bandana, włosy) poruszają się sprężynami, patrz SpringBones.hpp
 //  - po odrodzeniu postać wyłania się spod ziemi (appearTime), w tym czasie nie działa i jest nietykalna
 class Player {
@@ -91,6 +99,9 @@ public:
     float parryStun    = 1.0f;   // s ogłuszenia atakującego po sparowaniu
     float parryLockout = 0.4f;   // s po puszczeniu bloku, zanim kolejne wciśnięcie znowu da paradę
 
+    GunRules gun;                    // strzelanie: celność i prędkości
+    GripRules grip;                  // broń jednoręczna trzymana oburącz
+
     bool Load(const std::string& characterGlb, const Weapon* weapon, Shader shader);
     void Unload();
 
@@ -121,15 +132,45 @@ public:
     void SetLock(bool on, Vector3 target) { lockOn_ = on; lockTarget_ = target; }
     bool IsLocked() const { return lockOn_; }
 
+    // --- chwyt ---
+    bool HasGun() const { return weapon_ && weapon_->firearm; }
+    bool IsTwoHanded() const { return weapon_ && (weapon_->twoHandsOnly > 0.0f || (weapon_->firearm ? twoHanded_ : meleeTwoHanded_)); }
+    // Jednorącz / oburącz. false = tej broni nie da się przełożyć albo nie teraz (w trakcie ciosu)
+    bool ToggleGrip();
+    void SetMeleeTwoHanded(bool on) { if (!attacking_) meleeTwoHanded_ = on; }
+    bool IsHeavy() const { return weapon_ && weapon_->IsHeavy(); }
+
+    // --- broń palna ---
+    // Co klatkę przed Update: czy gracz celuje i w jaki punkt patrzy lufa
+    void SetAim(bool aiming, Vector3 point) { aimWanted_ = aiming; aimPoint_ = point; }
+    bool IsAiming() const { return aiming_; }
+    float Accuracy() const { return gun.Accuracy(IsTwoHanded(), aiming_, IsMoving(), sprinting_); }  // %
+    bool ShotThisFrame() const { return shotFired_; }
+    // Amunicja: każda broń palna ma własną, zostaje przy zmianie broni. RefillAmmo = nowa runda
+    struct Ammo { int loaded = 0, reserve = 0; };
+    Ammo AmmoOf(const Weapon* gun) const;
+    void RefillAmmo() { ammo_.clear(); reloadTime_ = -1.0f; }
+    bool AmmoUsed() const { return !ammo_.empty(); }  // od ostatniego uzupełnienia
+    bool IsReloading() const { return reloadTime_ >= 0.0f; }
+    float ReloadProgress() const;  // 0..1 bieżącej wymiany magazynka albo naboju
+    bool EmptyThisFrame() const { return emptyClick_; }  // spust przy pustym magazynku; przeładowuje gracz, nie gra
+    Vector3 MuzzleWorld() const;
+    Vector3 BarrelDirection() const;  // dokąd patrzy lufa
+    bool IsTargetable() const { return alive_ && appear_ <= 0.0f; }
+
     // --- walka ---
-    enum class HitResult { None, Parried, Blocked, GuardBroken, Damaged, Killed };
+    // Pierced: blok jednoręczny nie zatrzymał broni dwuręcznej, cios wszedł jak bez bloku
+    enum class HitResult { None, Parried, Blocked, GuardBroken, Pierced, Damaged, Killed };
     // Blok: strona dobiera się automatycznie z podpowiedzi (kierunek nadchodzącego ciosu)
     void SetBlockHint(int side) { if (side >= 0) blockHint_ = side; }
     bool TestHit(Vector3 p, float r, bool ignoreDodge = false) const;  // czy punkt trafia w postać
     // breakChance: dodatkowa szansa (0..1) na przełamanie bloku (np. z niskiego skupienia)
-    HitResult ReceiveHit(Vector3 attackerPos, int side, float breakChance = 0.0f, float damage = 1.0f);
+    // heavy: cios bronią dwuręczną, zatrzyma go tylko blok bronią trzymaną oburącz
+    HitResult ReceiveHit(Vector3 attackerPos, int side, float breakChance = 0.0f, float damage = 1.0f, bool heavy = false);
     // Kopnięcie: blok ani parada go nie zatrzymują. push = o ile metrów odsuwa, damage 0 = samo odepchnięcie
     HitResult ReceiveKick(Vector3 attackerPos, float push, float damage);
+    // Kula: blok jej nie zatrzymuje, stun = s ogłuszenia
+    HitResult ReceiveShot(Vector3 attackerPos, float damage, float stun);
     void OnAttackBlocked();                           // nasz cios zablokowany -> odbicie
     void OnAttackParried();                           // nasz cios sparowany -> długie ogłuszenie
     // Ile s do wejścia ostrza w fazę obrażeń (-1 = nie atakuje / już po) - dla AI
@@ -148,7 +189,10 @@ public:
     // 0..1: ile czekania na odnawianie staminy minęło w wycieńczeniu (HUD)
     float ExhaustedProgress() const { return exhaustedDelay > 0.0f ? std::fmin(sinceSpend_ / exhaustedDelay, 1.0f) : 1.0f; }
     // Mnożnik skupienia, które bieżący cios odbiera przeciwnikowi
-    float StrikeFocus() const { return attackWeak_ ? exhaustedFocus : 1.0f; }
+    float StrikeFocus() const
+    {
+        return (weapon_ ? weapon_->focus : 1.0f) * (GripBonus() ? grip.focus : 1.0f) * (attackWeak_ ? exhaustedFocus : 1.0f);
+    }
     bool IsStunned() const { return stun_ > 0.0f; }
     bool IsAlive() const { return alive_; }
     float Hp() const { return hp_; }
@@ -167,6 +211,7 @@ public:
     enum SoundEvent : unsigned {
         SndStep = 1 << 0, SndRunStep = 1 << 1, SndDodge = 1 << 2, SndRoll = 1 << 3, SndJump = 1 << 4, SndLand = 1 << 5,
         SndAppear = 1 << 6, SndSwing = 1 << 7, SndLunge = 1 << 8, SndKick = 1 << 9, SndFall = 1 << 10,
+        SndShot = 1 << 11, SndMagOut = 1 << 12, SndMagIn = 1 << 13, SndBolt = 1 << 14, SndEmpty = 1 << 15,
     };
     unsigned TakeSoundEvents() { const unsigned e = soundEvents_; soundEvents_ = 0; return e; }
 
@@ -255,6 +300,55 @@ private:
     int swingId_ = 0;
     Vector3 tip_{0, 0, 0}, tipPrev_{0, 0, 0};  // ostrze teraz i klatkę wcześniej
 
+    // broń palna
+    bool twoHanded_ = false;
+    bool aimWanted_ = false, aiming_ = false;
+    Vector3 aimPoint_{0, 0, 1};
+    bool shotFired_ = false;
+    float shotBuffer_ = 0.0f;       // s, przez które wciśnięty strzał jeszcze czeka
+    float sinceShot_ = 99.0f;
+    float raiseTime_ = 0.0f;        // s, przez które broń jest jeszcze podniesiona po strzale
+    std::map<const Weapon*, Ammo> ammo_;  // brak wpisu = pełna
+    float reloadBuffer_ = 0.0f;     // s, przez które wciśnięte przeładowanie czeka na koniec ogłuszenia
+    float reloadTime_ = -1.0f;      // s od początku przeładowania, -1 = nie przeładowuje
+    bool reloadDone_ = false;       // naboje są już w broni, trwa końcówka ruchu
+    bool reloadBolt_ = false;       // zaczęte na pusto: na końcu zamek
+    bool emptyClick_ = false;
+    float reloadW_ = 0.0f;          // waga pozy przeładowania
+    float reloadPhase_ = 0.0f;      // ostatni postęp ruchu dłoni (poza gaśnie z tego miejsca)
+    float gunW_ = 0.0f;             // waga pozy z bronią palną
+    float gunRaise_ = 0.0f;         // 0 = opuszczona, 1 = wycelowana
+    float gunTwoW_ = 0.0f;          // 0 = jednorącz, 1 = oburącz
+    float twistW_ = 1.0f;           // waga skrętu tułowia do celownika (0 przy precyzyjnym celowaniu)
+    bool backpedal_ = false;        // bieg tyłem
+    int thighBones_[2] = {-1, -1};
+
+    // biała broń oburącz: położenie broni względem tułowia (przód +Z, prawa -X)
+    struct Hold {
+        Vector3 pos{0, 0, 0};             // prawa dłoń
+        Quaternion rot{0, 0, 0, 1};       // układ broni -> układ tułowia
+        float twist = 0.0f, lean = 0.0f;  // skręt w lewo i pochylenie w przód
+    };
+    bool meleeTwoHanded_ = false;
+    float holdW_ = 0.0f;            // waga pozy oburącz
+    Hold hold_, holdFrom_;          // teraz i w chwili zmiany ruchu
+    int holdKey_ = -1;              // co robi broń (postawa, strona bloku, numer zamachu)
+    float holdTime_ = 0.0f, holdBlend_ = 0.2f;
+    float bodyRadius_ = 1.0f;       // jak daleko od osi tułowia trzeba trzymać dłonie, żeby nie weszły w ciało
+    void MeasureBody();
+    static Hold MakeHold(Vector3 pos, Vector3 along, Vector3 edge, float twist, float lean);
+    static Hold BlendHold(const Hold& a, const Hold& b, float t);
+    Hold RestHold() const;
+    Hold BlockHold(int dir) const;
+    Hold SwingHold(float k) const;
+    Hold LungeHold(float t) const;
+    void ApplyTwoHandPose(float dt);
+    void RotateTorso(Quaternion turn);  // tułów z głową i rękami, nogi zostają
+    // Ramię i przedramię sięgają do punktu (wynik w tmp_). Zwraca obrót dłoni
+    Quaternion ReachArm(const int* arm, Vector3 target, Vector3 pole, float stretch = 1.0f);
+    Quaternion gripRot_{0, 0, 0, 1};  // obrót broni -> obrót kości dłoni
+    int armBones_[2][3] = {{-1, -1, -1}, {-1, -1, -1}};  // prawa, lewa: ramię, przedramię, dłoń
+
     // wypad i kopnięcie: całe ciało i własny ruch postaci
     bool kickWeak_ = false;         // kopnięcie bez staminy
     bool kickedFromBlock_ = false;  // blok trzymany od czasu kopnięcia
@@ -310,10 +404,11 @@ private:
     float MoveSpeedScale() const { return baseMoveSpeed * moveSpeedBuff; }
     float AttackSpeed() const  // kopnięcie nie zależy od broni; dolna granica, żeby cios zawsze się skończył
     {
-        return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * (weapon_ && !IsKicking() ? weapon_->speed : 1.0f) *
+        return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * (weapon_ && !IsKicking() ? weapon_->speed * (GripBonus() ? grip.speed : 1.0f) : 1.0f) *
                (attackWeak_ ? std::fmax(exhaustedSpeed, 0.1f) : 1.0f);
     }
-    float WeaponStamina() const { return weapon_ ? weapon_->stamina : 1.0f; }
+    bool GripBonus() const { return IsTwoHanded() && !HasGun() && !IsHeavy(); }  // broń jednoręczna w obu rękach
+    float WeaponStamina() const { return weapon_ ? weapon_->stamina * (GripBonus() ? grip.stamina : 1.0f) : 1.0f; }
     bool IsSpecial() const { return IsLunging() || IsKicking(); }
     void UpdateWeaponGrip();
     float MaxSpeedScale() const;
@@ -331,6 +426,12 @@ private:
     void UpdateRoll(const InputState& in, const ThirdPersonCamera& cam, float dt);
     void UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, float dt);
     void UpdateBlock(const InputState& in, float dt);
+    bool IsMoving() const { return Speed() > 0.15f || !grounded_; }
+    void UpdateGun(const InputState& in, float dt);
+    void ApplyGunPose(float dt);
+    void UpdateReload(const InputState& in, bool hands, float dt);
+    void TwistToAim(float dt);
+    void Die();
     void ApplyUpperBody(const LocalPose& src, float w);
     void BuildPose(float dt);
     Matrix WorldMatrix() const;

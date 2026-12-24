@@ -17,24 +17,24 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 
 // Przeglądarka: wybór w localStorage (tak jak język, patrz Lang.cpp). -1 = brak zapisu.
-EM_JS(int, LoadStoredHero, (), {
+// key: jak w hero.txt ("hero", "look0", "look1")
+EM_JS(int, LoadStoredChoice, (const char* key), {
     try {
-        const value = parseInt(localStorage.getItem('OnionSlasher.hero'), 10);
+        const value = parseInt(localStorage.getItem('OnionSlasher.' + UTF8ToString(key)), 10);
         return isNaN(value) ? -1 : value;
     } catch (e) {
         return -1;
     }
 });
 
-EM_JS(void, StoreHero, (int hero), {
+EM_JS(void, StoreChoice, (const char* key, int value), {
     try {
-        localStorage.setItem('OnionSlasher.hero', String(hero));
+        localStorage.setItem('OnionSlasher.' + UTF8ToString(key), String(value));
     } catch (e) {
     }
 });
@@ -43,10 +43,11 @@ EM_JS(void, StoreHero, (int hero), {
 namespace {
 
 constexpr int COUNT = HeroRoster::COUNT;
+constexpr int LOOKS = HeroRoster::LOOKS;
 
 // Scena w metrach: postacie stoją obok siebie, każda na tle swojego pola
 constexpr float HERO_SPACING = 2.5f;
-constexpr float FIELD_WIDTH = 2.2f, FIELD_BOTTOM = -0.45f, FIELD_TOP = 2.6f;
+constexpr float FIELD_WIDTH = 2.2f, FIELD_BOTTOM = -0.72f, FIELD_TOP = 2.6f;
 constexpr float VIEW_HEIGHT = 4.6f;  // ile metrów w pionie widać na wysokości postaci
 constexpr float VIEW_WIDTH = COUNT * HERO_SPACING + 0.4f;
 constexpr float VIEW_CENTER = 1.15f;
@@ -54,33 +55,52 @@ constexpr float CAMERA_FOV = 25.0f;
 
 #if !defined(__EMSCRIPTEN__)
 constexpr const char* HERO_FILE = "hero.txt";
-constexpr const char* HERO_KEY = "hero=";
 
 std::string HeroPath() { return std::string(GetApplicationDirectory()) + HERO_FILE; }
 #endif
 
-int LoadHeroChoice()
+// Zapamiętany wybór: postać i ostatni wygląd każdej z nich
+struct Memory {
+    int hero = 0;
+    int look[COUNT] = {};
+};
+
+std::string LookKey(int hero) { return "look" + std::to_string(hero); }
+
+Memory LoadMemory()
 {
-    int hero = -1;
+    Memory m;
 #if defined(__EMSCRIPTEN__)
-    hero = LoadStoredHero();
+    auto read = [](const std::string& key) { return LoadStoredChoice(key.c_str()); };
 #else
     const std::string path = HeroPath();
-    if (!FileExists(path.c_str())) return 0;
-    char* text = LoadFileText(path.c_str());
-    if (text == nullptr) return 0;
-    if (const char* entry = std::strstr(text, HERO_KEY)) hero = std::atoi(entry + std::strlen(HERO_KEY));
-    UnloadFileText(text);
+    if (!FileExists(path.c_str())) return m;
+    char* raw = LoadFileText(path.c_str());
+    if (raw == nullptr) return m;
+    const std::string text = raw;
+    UnloadFileText(raw);
+    auto read = [&text](const std::string& key) {
+        const size_t at = text.find(key + "=");
+        return at == std::string::npos ? -1 : std::atoi(text.c_str() + at + key.size() + 1);
+    };
 #endif
-    return (hero >= 0 && hero < COUNT) ? hero : 0;
+    const int hero = read("hero");
+    if (hero >= 0 && hero < COUNT) m.hero = hero;
+    for (int i = 0; i < COUNT; ++i) {
+        const int look = read(LookKey(i));
+        if (look >= 0 && look < LOOKS) m.look[i] = look;
+    }
+    return m;
 }
 
-void SaveHeroChoice(int hero)
+void SaveMemory(const Memory& m)
 {
 #if defined(__EMSCRIPTEN__)
-    StoreHero(hero);
+    StoreChoice("hero", m.hero);
+    for (int i = 0; i < COUNT; ++i) StoreChoice(LookKey(i).c_str(), m.look[i]);
 #else
-    std::string content = HERO_KEY + std::to_string(hero) + "\n";
+    std::string content = "hero=" + std::to_string(m.hero) + "\n";
+    for (int i = 0; i < COUNT; ++i) content += LookKey(i) + "=" + std::to_string(m.look[i]) + "\n";
     SaveFileText(HeroPath().c_str(), content.data());
 #endif
 }
@@ -104,6 +124,28 @@ Rectangle FieldRect(int i, const Camera3D& cam)
     return {a.x, a.y, b.x - a.x, b.y - a.y};
 }
 
+// Strzałki zmiany wyglądu na dole pola postaci: side -1 = poprzedni, 1 = następny
+Rectangle LookArrow(const Rectangle& field, int side)
+{
+    const float size = 36.0f, inset = 14.0f;
+    const float x = side < 0 ? field.x + inset : field.x + field.width - inset - size;
+    return {x, field.y + field.height - 46.0f, size, size};
+}
+
+void DrawLookArrow(const Rectangle& field, int side)
+{
+    const Rectangle r = LookArrow(field, side);
+    const bool hover = CheckCollisionPointRec(ui::Mouse(), r);
+    DrawRectangleRec(r, menu::BUTTON);
+    DrawRectangleLinesEx(r, 2.0f, hover ? menu::ACCENT : Fade(WHITE, 0.25f));
+    const float cx = r.x + r.width * 0.5f, cy = r.y + r.height * 0.5f, a = 9.0f * (float)side;
+    // wierzchołki przeciwnie do ruchu wskazówek zegara, inaczej raylib ich nie rysuje
+    const Vector2 tip = {cx + a, cy}, up = {cx - a * 0.7f, cy - 10.0f}, down = {cx - a * 0.7f, cy + 10.0f};
+    const Color color = hover ? WHITE : LIGHTGRAY;
+    if (side > 0) DrawTriangle(tip, up, down, color);
+    else DrawTriangle(tip, down, up, color);
+}
+
 void DrawInField(const char* text, const Rectangle& r, float y, int size, Color color)
 {
     DrawText(text, (int)(r.x + (r.width - (float)MeasureText(text, size)) * 0.5f), (int)y, size, color);
@@ -111,67 +153,112 @@ void DrawInField(const char* text, const Rectangle& r, float y, int size, Color 
 
 } // namespace
 
-bool HeroRoster::Load(const std::array<std::string, COUNT>& files, const std::string& fallback,
-                      const Weapon* weapon, Shader shader)
+bool HeroRoster::Load(const Files& files, const std::string& fallback, const Weapon* weapon, Shader shader)
 {
     bool all = true;
     for (int i = 0; i < COUNT; ++i) {
-        placeholder_[i] = !FileExists(files[i].c_str());
-        if (placeholder_[i]) TraceLog(LOG_WARNING, "Brak modelu: %s (uzyty zastepczy)", files[i].c_str());
-        const std::string& file = placeholder_[i] ? fallback : files[i];
-        loaded_[i] = FileExists(file.c_str()) && heroes_[i].Load(file, weapon, shader);
-        all = all && loaded_[i];
+        placeholder_[i] = !FileExists(files[i][0].c_str());
+        for (int look = 0; look < LOOKS; ++look) {
+            const bool replace = look == 0 && placeholder_[i];
+            const std::string& file = replace ? fallback : files[i][look];
+            loaded_[i][look] = FileExists(file.c_str()) && heroes_[i][look].Load(file, weapon, shader);
+            if (replace || (!loaded_[i][look] && !file.empty()))
+                TraceLog(LOG_WARNING, "Brak modelu: %s%s", files[i][look].c_str(), replace ? " (uzyty zastepczy)" : "");
+        }
+        all = all && loaded_[i][0];
     }
     return all;
 }
 
-void HeroRoster::Unload() { UnloadExcept(-1); }
+void HeroRoster::Unload() { UnloadExcept({-1, -1}); }
 
-void HeroRoster::UnloadExcept(int kept)
+void HeroRoster::UnloadExcept(HeroChoice kept)
 {
     for (int i = 0; i < COUNT; ++i) {
-        if (i == kept || !loaded_[i]) continue;
-        heroes_[i].Unload();
-        loaded_[i] = false;
+        for (int look = 0; look < LOOKS; ++look) {
+            if ((i == kept.hero && look == kept.look) || !loaded_[i][look]) continue;
+            heroes_[i][look].Unload();
+            loaded_[i][look] = false;
+        }
     }
 }
 
-int RunCharacterMenu(HeroRoster& roster, ToonShader& toon)
+int HeroRoster::LookCount(int hero) const
 {
-    int selected = LoadHeroChoice();
-    int chosen = -1;
+    return (int)std::count(loaded_[hero].begin(), loaded_[hero].end(), true);
+}
+
+int HeroRoster::NextLook(HeroChoice c, int step) const
+{
+    for (int i = 0; i < LOOKS; ++i) {
+        c.look = (c.look + step + LOOKS) % LOOKS;
+        if (HasLook(c)) break;
+    }
+    return c.look;
+}
+
+HeroChoice RunCharacterMenu(HeroRoster& roster, ToonShader& toon)
+{
+    Memory memory = LoadMemory();
+    int selected = memory.hero;
+    bool confirmed = false;
     platform::UnlockCursor();
 
-    const float appearTime = roster[0].appearTime;
-    for (int i = 0; i < COUNT; ++i) {
-        roster[i].appearTime = 0.0f;  // tu bez wyłaniania się spod ziemi
-        roster[i].Respawn({HeroX(i), 0.0f, 0.0f}, 0.0f);
-    }
+    const float appearTime = roster.Get({0, 0}).appearTime;
+    auto forEachLoaded = [&](auto&& fn) {
+        for (int i = 0; i < COUNT; ++i)
+            for (int look = 0; look < LOOKS; ++look)
+                if (roster.HasLook({i, look})) fn(roster.Get({i, look}), i);
+    };
+    forEachLoaded([](Player& p, int i) {
+        p.appearTime = 0.0f;  // tu bez wyłaniania się spod ziemi
+        p.Respawn({HeroX(i), 0.0f, 0.0f}, 0.0f);
+    });
+    for (int i = 0; i < COUNT; ++i) if (!roster.HasLook({i, memory.look[i]})) memory.look[i] = 0;
+    auto shownHero = [&](int i) -> Player& { return roster.Get({i, memory.look[i]}); };
     ThirdPersonCamera facing;  // Player::Update potrzebuje kamery tylko do kierunku ruchu
     facing.Init({0.0f, 0.0f, 0.0f}, 0.0f);
 
     audio::SetListener({0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f});
-    int shown = selected;  // zmiana zaznaczenia = próbny zamach bronią
-    while (chosen < 0 && platform::NextFrame()) {
+    int swinging = -1;  // zmiana zaznaczenia albo wyglądu = próbny zamach bronią
+    while (!confirmed && platform::NextFrame()) {
         const float dt = std::fmin(GetFrameTime(), 0.1f);
         music::Update(dt);
         if (menu::SettingsRequested()) {
-            if (!RunSettingsMenu(false)) break;
+            if (RunSettingsMenu(false) == MenuResult::Quit) break;
             continue;
         }
         const Camera3D cam = MenuCamera();
         Rectangle fields[COUNT];
         for (int i = 0; i < COUNT; ++i) fields[i] = FieldRect(i, cam);
 
-        if (menu::UpdateSelection(selected, fields, COUNT)) chosen = selected;
+        // Góra / dół albo strzałki w polu aktywnej postaci: wygląd. Kliknięcie strzałki nie zaczyna gry
+        const int before = selected;
+        int lookStep = 0;
+        bool onArrow = false;
+        if (roster.LookCount(selected) > 1) {
+            const menu::Keys keys = menu::ReadKeys();
+            lookStep = (int)keys.down - (int)keys.up;
+            for (int side : {-1, 1}) {
+                if (!CheckCollisionPointRec(ui::Mouse(), LookArrow(fields[selected], side))) continue;
+                onArrow = true;
+                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) lookStep = side;
+            }
+        }
+        if (lookStep != 0) {
+            memory.look[selected] = roster.NextLook({selected, memory.look[selected]}, lookStep);
+            audio::Play("menu_wybor");
+        } else {
+            confirmed = menu::UpdateSelection(selected, fields, COUNT, false, !onArrow);
+        }
+        swinging = (selected != before || lookStep != 0) ? selected : -1;
 
         for (int i = 0; i < COUNT; ++i) {
             InputState in;
-            in.attack = i == selected && selected != shown;
-            roster[i].Update(in, facing, dt);
-            sounds::Character(roster[i], HeroRoster::Voice(i));
+            in.attack = i == swinging;
+            shownHero(i).Update(in, facing, dt);
+            sounds::Character(shownHero(i), HeroRoster::Voice(i));
         }
-        shown = selected;
 
         const Strings& t = Tr();
         toon.SetView(cam.position);
@@ -182,7 +269,7 @@ int RunCharacterMenu(HeroRoster& roster, ToonShader& toon)
         ui::End();
 
         BeginMode3D(cam);
-        for (int i = 0; i < COUNT; ++i) roster[i].Draw();
+        for (int i = 0; i < COUNT; ++i) shownHero(i).Draw();
         EndMode3D();
 
         ui::Begin();
@@ -192,23 +279,29 @@ int RunCharacterMenu(HeroRoster& roster, ToonShader& toon)
             if (!sel) DrawRectangleRec(r, Fade(menu::BACKGROUND, 0.45f));  // niewybrana postać przygaszona
             DrawRectangleLinesEx(r, sel ? 4.0f : 2.0f, sel ? menu::ACCENT : Fade(WHITE, 0.25f));
             DrawText(TextFormat("[%d]", i + 1), (int)r.x + 10, (int)r.y + 8, 18, Fade(WHITE, 0.5f));
-            DrawInField(t.heroNames[i], r, r.y + r.height - 44.0f, 32, sel ? WHITE : LIGHTGRAY);
-            if (roster.IsPlaceholder(i)) DrawInField(t.heroPlaceholder, r, r.y + 34.0f, 18, menu::ACCENT);
+            DrawInField(t.heroNames[i], r, r.y + r.height - 86.0f, 32, sel ? WHITE : LIGHTGRAY);
+            if (roster.LookCount(i) > 1) {
+                DrawInField(t.lookNames[i][memory.look[i]], r, r.y + r.height - 38.0f, 20, sel ? menu::ACCENT : LIGHTGRAY);
+                if (sel) for (int side : {-1, 1}) DrawLookArrow(r, side);
+            }
+            if (roster.IsPlaceholder(i) && memory.look[i] == 0) DrawInField(t.heroPlaceholder, r, r.y + 34.0f, 18, menu::ACCENT);
         }
         const int top = (int)fields[0].y, bottom = (int)(fields[0].y + fields[0].height);
         menu::DrawCentered(t.chooseHero, top - 56, 36, menu::ACCENT);
-        menu::DrawCentered(t.menuHint, bottom + 24, 20, GRAY);
+        menu::DrawCentered(t.heroHint, bottom + 24, 20, GRAY);
         menu::DrawSettingsButton();
         ui::End();
         EndDrawing();
     }
 
     // Wybrana postać zaczyna grę na środku areny
-    for (int i = 0; i < COUNT; ++i) {
-        roster[i].Respawn({0.0f, 0.0f, 0.0f}, 0.0f);
-        roster[i].appearTime = appearTime;
-        roster[i].TakeSoundEvents();  // dźwięki z menu nie przechodzą do gry
-    }
-    if (chosen >= 0) SaveHeroChoice(chosen);
-    return chosen;
+    forEachLoaded([appearTime](Player& p, int) {
+        p.Respawn({0.0f, 0.0f, 0.0f}, 0.0f);
+        p.appearTime = appearTime;
+        p.TakeSoundEvents();  // dźwięki z menu nie przechodzą do gry
+    });
+    if (!confirmed) return {-1, 0};
+    memory.hero = selected;
+    SaveMemory(memory);
+    return {selected, memory.look[selected]};
 }

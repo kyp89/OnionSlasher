@@ -1,6 +1,7 @@
 #include "MenuUi.hpp"
 
 #include "Audio.hpp"
+#include "ButtonIcons.hpp"
 #include "Lang.hpp"
 #include "Ui.hpp"
 
@@ -18,7 +19,7 @@ Rectangle SettingsButton() { return {(float)ui::Width() - 230.0f, 16.0f, 214.0f,
 
 void DrawCentered(const char* text, int y, int size, Color color)
 {
-    DrawText(text, ui::Width() / 2 - MeasureText(text, size) / 2, y, size, color);
+    icons::Draw(text, ui::Width() / 2 - icons::Measure(text, size) / 2, y, size, color);
 }
 
 Keys ReadKeys()
@@ -38,12 +39,12 @@ Keys ReadKeys()
     return k;
 }
 
-bool UpdateSelection(int& selected, const Rectangle* fields, int count)
+bool UpdateSelection(int& selected, const Rectangle* fields, int count, bool vertical, bool click)
 {
     const int before = selected;
     const Keys keys = ReadKeys();
-    if (keys.left || keys.up) selected = (selected + count - 1) % count;
-    if (keys.right || keys.down) selected = (selected + 1) % count;
+    if (keys.left || (vertical && keys.up)) selected = (selected + count - 1) % count;
+    if (keys.right || (vertical && keys.down)) selected = (selected + 1) % count;
     for (int i = 0; i < count && i < 9; ++i) if (IsKeyPressed(KEY_ONE + i)) selected = i;
     bool confirmed = keys.confirm || keys.start;
 
@@ -53,7 +54,7 @@ bool UpdateSelection(int& selected, const Rectangle* fields, int count)
     for (int i = 0; i < count; ++i) {
         if (!CheckCollisionPointRec(mouse, fields[i])) continue;
         if (md.x != 0.0f || md.y != 0.0f) selected = i;
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { selected = i; confirmed = true; }
+        if (click && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { selected = i; confirmed = true; }
     }
     if (confirmed) audio::Play("menu_ok");
     else if (selected != before) audio::Play("menu_wybor");
