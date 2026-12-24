@@ -30,6 +30,7 @@ add_executable(OnionSlasher
     src/main.cpp
     src/AnimPose.cpp
     src/Audio.cpp
+    src/Bottles.cpp
     src/ButtonIcons.cpp
     src/CharacterMenu.cpp
     src/Display.cpp

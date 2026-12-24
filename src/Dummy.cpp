@@ -51,6 +51,7 @@ void Dummy::Spawn(Vector3 position, float yaw)
     view_.yaw = spawnYaw_;
     attackCooldown_ = 1.5f;
     comboTimer_ = -1.0f;
+    backOff_ = 0.0f;
     holdBlock_ = parryPlan_ = pendingDodge_ = false;
     focus_ = maxFocus;
     lastFamily_ = -1;
@@ -111,6 +112,8 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
 {
     InputState in;
 
+    backOff_ = std::fmax(0.0f, backOff_ - dt);
+
     // --- skupienie wraca w spokoju ---
     sinceFocusLoss_ += dt;
     if (sinceFocusLoss_ >= focusRegenDelay) focus_ = std::fmin(maxFocus, focus_ + focusRegen * dt);
@@ -138,6 +141,15 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
 
     if (!target.IsAlive()) {  // gracz leży - stój i czekaj
         holdBlock_ = false;
+        Body().Update(in, view_, dt);
+        return;
+    }
+
+    // --- atak dystansowy: do wybicia / wypuszczenia butelki obraca się za graczem, poza tym nic nie robi ---
+    if (Body().IsLeaping() || Body().IsThrowing()) {
+        if (lookFreeze_ <= 0.0f) Body().AimLeap(tp);
+        holdBlock_ = pendingDodge_ = false;
+        comboTimer_ = -1.0f;
         Body().Update(in, view_, dt);
         return;
     }
@@ -185,7 +197,9 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
             strafeTimer_ = Rand(1.0f, 2.2f);
         }
 
-        if (waypoint || dist > engageDistance) {
+        if (backOff_ > 0.0f && !waypoint) {
+            if (dist < backOffDistance_) in.move = {strafeDir_ * 0.2f, -1.0f};  // potem stoi i czeka na swoją kolej
+        } else if (waypoint || dist > engageDistance) {
             in.move = {0.0f, 1.0f};
             in.run = dist > runDistance;
         } else if (dist < tooCloseDistance) {
@@ -206,6 +220,20 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
     }
 
     Body().Update(in, view_, dt);
+}
+
+bool Dummy::Leap(const RangedRules& rules)
+{
+    if (holdBlock_ || !Body().StartLeap(rules)) return false;
+    attackCooldown_ = Rand(attackCooldownMin, attackCooldownMax);
+    return true;
+}
+
+bool Dummy::Throw(const RangedRules& rules)
+{
+    if (holdBlock_ || !Body().StartThrow(rules)) return false;
+    attackCooldown_ = std::fmax(attackCooldown_, 0.5f);
+    return true;
 }
 
 void Dummy::DrawLabels(const Camera3D& cam, int defeated, bool testInfo) const

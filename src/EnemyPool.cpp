@@ -8,6 +8,9 @@ namespace {
 constexpr float kSpawnRadius = 6.0f;    // m od środka areny (tam startuje gracz)
 constexpr float kSpawnSpacing = 2.4f;   // m między sąsiadami, wzdłuż łuku
 constexpr float kSpawnMinDistance = 5.0f;  // m od gracza, bliżej przeciwnik się nie pojawi (mapa z Blendera)
+constexpr float kLaneWidth = 0.9f;         // m od linii ataku dystansowego, bliżej nie może stać inny przeciwnik
+
+float Rand(float a, float b) { return a + (b - a) * (float)GetRandomValue(0, 10000) / 10000.0f; }
 }
 
 bool EnemyPool::Load(const std::vector<std::pair<std::string, const Weapon*>>& variants, Shader shader)
@@ -49,6 +52,9 @@ void EnemyPool::NextPool()
 
     const std::vector<GameMap::Spot> spots = SpawnSpots(count);
     for (int i = 0; i < count; ++i) active_[i]->Spawn(spots[i].pos, spots[i].yaw);
+    rangedTimer_ = Rand(0.2f, 0.6f) * ranged_.pauseMax;  // walka nie zaczyna się od razu od butelki
+    rangedSecond_ = false;
+    rangedWait_ = 0.0f;
 }
 
 std::vector<GameMap::Spot> EnemyPool::SpawnSpots(int count) const
@@ -92,6 +98,7 @@ void EnemyPool::Update(const Player& target, float dt)
         if (OnArena(i)) cleared = false;
     }
     if (cleared) NextPool();
+    UpdateRanged(target, dt);
     for (int i = 0; i < Count(); ++i) {
         if (!OnArena(i)) continue;
         if (!HasMap()) { active_[i]->Update(target, dt); continue; }
@@ -102,6 +109,64 @@ void EnemyPool::Update(const Player& target, float dt)
         active_[i]->Update(target, dt, detour ? &waypoint : nullptr);
         body.SetGroundPosition(map_->Move(before, body.Position()));
     }
+}
+
+bool EnemyPool::LaneClear(int from, Vector3 to) const
+{
+    const Vector3 a = active_[from]->Body().Position();
+    if (HasMap()) {
+        Vector3 waypoint;
+        if (map_->Detour(a, to, waypoint) || map_->ShotClear({a.x, 1.2f, a.z}, {to.x, 1.2f, to.z}) < 1.0f) return false;
+    }
+    const Vector2 d = {to.x - a.x, to.z - a.z};
+    for (int i = 0; i < Count(); ++i) {
+        const Player& other = active_[i]->Body();
+        if (i == from || !other.IsAlive()) continue;
+        const Vector2 o = {other.Position().x - a.x, other.Position().z - a.z};
+        const float t = Clamp(Vector2DotProduct(o, d) / std::fmax(Vector2LengthSqr(d), 0.01f), 0.0f, 1.0f);
+        if (Vector2Distance(o, Vector2Scale(d, t)) < kLaneWidth) return false;
+    }
+    return true;
+}
+
+// Kto teraz zaatakuje z daleka. Zwykle jeden naraz; gracz musi go mieć przed sobą, żeby zobaczyć zamach
+void EnemyPool::UpdateRanged(const Player& target, float dt)
+{
+    rangedTimer_ -= dt;
+    if (rangedTimer_ > 0.0f || !target.IsTargetable()) return;
+    if (!rangedSecond_)
+        for (const Dummy* d : active_) if (d->Body().IsLeaping() || d->Body().IsThrowing()) return;
+
+    struct Option { int enemy; bool leap; };
+    std::vector<Option> options;
+    std::vector<int> close;  // za blisko na atak z daleka, ale mogą odejść
+    for (int i = 0; i < Count(); ++i) {
+        const Player& body = active_[i]->Body();
+        if (!body.IsTargetable() || body.IsAttacking() || body.IsThrowing() || body.IsStunned() || body.IsDodging() || body.IsBlocking()) continue;
+        const Vector3 to = Vector3Subtract(body.Position(), target.Position());
+        const float dist = std::hypot(to.x, to.z);
+        if (Vector3DotProduct(target.Forward(), to) <= 0.0f) continue;
+        const bool leap = dist >= ranged_.leapMin && dist <= ranged_.leapMax && body.Stamina() >= ranged_.leapCost;
+        const bool bottle = dist >= ranged_.throwMin && dist <= ranged_.throwMax && body.Stamina() >= ranged_.throwCost;
+        const float nearest = std::fmin(ranged_.leapMin, ranged_.throwMin);
+        if (dist < nearest && !body.IsLeaping() && LaneClear(i, target.Position())) close.push_back(i);
+        if ((!leap && !bottle) || !LaneClear(i, target.Position())) continue;
+        options.push_back({i, leap && (!bottle || Rand(0.0f, 100.0f) < ranged_.leapChance)});
+    }
+    if (options.empty()) {
+        for (const Dummy* d : active_) if (d->IsBackingOff()) return;
+        rangedWait_ += dt;
+        if (ranged_.backOffAfter <= 0.0f || rangedWait_ < ranged_.backOffAfter || close.empty()) return;
+        rangedWait_ = 0.0f;
+        active_[close[GetRandomValue(0, (int)close.size() - 1)]]->BackOff(4.0f, std::fmin(ranged_.leapMin, ranged_.throwMin) + 0.4f);
+        return;
+    }
+    rangedWait_ = 0.0f;
+    const Option pick = options[GetRandomValue(0, (int)options.size() - 1)];
+    if (!(pick.leap ? active_[pick.enemy]->Leap(ranged_) : active_[pick.enemy]->Throw(ranged_))) return;
+
+    rangedSecond_ = !rangedSecond_ && Rand(0.0f, 100.0f) < ranged_.secondChance;  // najwyżej dwóch pod rząd
+    rangedTimer_ = rangedSecond_ ? Rand(0.2f, 0.6f) : Rand(ranged_.pauseMin, std::fmax(ranged_.pauseMin, ranged_.pauseMax));
 }
 
 void EnemyPool::ResolveCollisions(Player& player, float personalSpace)

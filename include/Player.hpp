@@ -9,6 +9,7 @@
 #include "AnimPose.hpp"
 #include "GripRules.hpp"
 #include "GunRules.hpp"
+#include "RangedRules.hpp"
 #include "SpringBones.hpp"
 #include "Weapons.hpp"
 
@@ -32,6 +33,9 @@ class ThirdPersonCamera;
 //    ApplyGunPose, więc nie potrzeba do niej animacji. O trafieniu decyduje Shooting.hpp
 //  - biała broń oburącz: kilof, łopata i młot zawsze, pozostałe po zmianie chwytu. Pozy i zamachy liczy
 //    ApplyTwoHandPose (bez animacji), a o liczbach decydują bronie.ini i GripRules.hpp
+//  - ataki dystansowe przeciwników: atak z doskoku i rzut butelką (StartLeap, StartThrow). Pozy też liczy
+//    gra, więc działają u każdej postaci i z każdą bronią
+//  - ogłuszona na dłużej (sparowany cios, przełamany blok) kiwa się i ma gwiazdki wokół głowy, patrz DazeStars.hpp
 //  - luźne elementy (bandana, włosy) poruszają się sprężynami, patrz SpringBones.hpp
 //  - po odrodzeniu postać wyłania się spod ziemi (appearTime), w tym czasie nie działa i jest nietykalna
 class Player {
@@ -43,6 +47,7 @@ public:
     float baseAttackSpeed = 1.0f;   // tempo ciosów, wypadu i kopnięcia, mnoży się z tempem broni
     float moveSpeedBuff   = 1.0f;   // 1 = bez zmian, 1.25 = o 25% szybciej
     float attackSpeedBuff = 1.0f;
+    float oneHandAttackSpeedBuff = 1.0f;  // dodatkowo, tylko ciosy i wypad białą bronią trzymaną w jednej ręce
     float modelScale  = 0.25f;  // model z Blendera ma ~7.8 j. wysokości -> ~2 m w grze
     float walkSpeed   = 0.75f;  // m/s (przód), przed pomnożeniem przez MoveSpeedScale()
     float strafeSpeed = 0.6f;   // m/s (boki / tył)
@@ -97,6 +102,8 @@ public:
     // --- perfekcyjna parada (blok wciśnięty tuż przed uderzeniem) ---
     float parryWindow  = 0.15f;  // s od wciśnięcia bloku, w których trafienie = parada
     float parryStun    = 1.0f;   // s ogłuszenia atakującego po sparowaniu
+    float dazeFrom     = 0.5f;   // s: ogłuszenie co najmniej tak długie widać (gwiazdki i kiwanie się)
+    float dazeSway     = 9.0f;   // stopnie, o tyle kiwa się tułów
     float parryLockout = 0.4f;   // s po puszczeniu bloku, zanim kolejne wciśnięcie znowu da paradę
 
     GunRules gun;                    // strzelanie: celność i prędkości
@@ -158,6 +165,21 @@ public:
     Vector3 BarrelDirection() const;  // dokąd patrzy lufa
     bool IsTargetable() const { return alive_ && appear_ <= 0.0f; }
 
+    // --- ataki dystansowe (przeciwnicy, wybiera je EnemyPool) ---
+    // Doskok: przysiad z bronią nad głową, skok i cios przy lądowaniu. false = nie teraz albo za mało staminy
+    bool StartLeap(const RangedRules& rules);
+    // Dokąd skoczy. Woła się co klatkę, po wybiciu już nic nie zmienia, więc da się zejść z drogi
+    void AimLeap(Vector3 target);
+    bool IsLeaping() const { return attacking_ && atk_.anim == Leap; }
+    // Rzut butelką lewą ręką. Trafienie przerywa zamach
+    bool StartThrow(const RangedRules& rules);
+    bool IsThrowing() const { return throwTime_ >= 0.0f; }
+    bool HoldsBottle() const { return IsThrowing() && throwTime_ < throwWindup_ && alive_; }
+    bool ThrewThisFrame() const { return threw_; }
+    Matrix ThrowHandWorld() const;  // butelka w dłoni: chwyt za szyjkę w (0,0,0), dno w stronę +Y
+    // Cios, którego nie zatrzyma blok ani parada jedną ręką: broń dwuręczna i doskok
+    bool StrikePierces() const { return IsHeavy() || (IsLeaping() && leapPierces_); }
+
     // --- walka ---
     // Pierced: blok jednoręczny nie zatrzymał broni dwuręcznej, cios wszedł jak bez bloku
     enum class HitResult { None, Parried, Blocked, GuardBroken, Pierced, Damaged, Killed };
@@ -194,6 +216,7 @@ public:
         return (weapon_ ? weapon_->focus : 1.0f) * (GripBonus() ? grip.focus : 1.0f) * (attackWeak_ ? exhaustedFocus : 1.0f);
     }
     bool IsStunned() const { return stun_ > 0.0f; }
+    bool IsDazed() const { return dazed_ && alive_; }  // długie ogłuszenie, z gwiazdkami
     bool IsAlive() const { return alive_; }
     float Hp() const { return hp_; }
     float DeathTime() const { return deathTime_; }
@@ -211,6 +234,7 @@ public:
     enum SoundEvent : unsigned {
         SndStep = 1 << 0, SndRunStep = 1 << 1, SndDodge = 1 << 2, SndRoll = 1 << 3, SndJump = 1 << 4, SndLand = 1 << 5,
         SndAppear = 1 << 6, SndSwing = 1 << 7, SndLunge = 1 << 8, SndKick = 1 << 9, SndFall = 1 << 10,
+        SndLeap = 1 << 16, SndSlam = 1 << 17, SndThrowReady = 1 << 18, SndThrow = 1 << 19,
         SndShot = 1 << 11, SndMagOut = 1 << 12, SndMagIn = 1 << 13, SndBolt = 1 << 14, SndEmpty = 1 << 15,
     };
     unsigned TakeSoundEvents() { const unsigned e = soundEvents_; soundEvents_ = 0; return e; }
@@ -234,6 +258,7 @@ private:
         BlockL, BlockLHigh, BlockR, BlockRHigh,
         RollF, RollB, RollL, RollR,
         Lunge, Kick,
+        Leap,  // bez animacji: nogi ze Skoku, ręce i tułów liczy LeapHold
         Count
     };
     struct AttackInfo { A anim; A next; float cancelTime; float impactTime; float hitStart; float hitEnd; };
@@ -358,7 +383,24 @@ private:
     A specialAnim_ = Lunge;
     float specialW_ = 0.0f;         // waga pozy (gaśnie płynnie także po przerwaniu ciosu)
     float specialTime_ = 0.0f;
+    void SampleSpecial();           // poza ciosu specialAnim_ w chwili specialTime_ do tmp_
     LocalPose basePose_, fromPose_; // ostatnia poza bez fizyki i poza z chwili startu ciosu
+
+    // doskok (czasy w s ciosu, liczone od początku przysiadu)
+    float leapTakeoff_ = 0.0f, leapLand_ = 0.0f;
+    float leapDamage_ = 1.0f;
+    bool leapPierces_ = false;
+    Vector3 leapTarget_{0, 0, 0};
+    float leapReach_ = 0.0f;        // m, najdłuższy skok
+    Hold LeapHold(float t) const;
+
+    // rzut butelką
+    float throwTime_ = -1.0f;       // s od początku zamachu, -1 = nie rzuca
+    float throwWindup_ = 0.6f;
+    float throwW_ = 0.0f;           // waga pozy
+    bool threw_ = false;
+    void UpdateThrow(float dt);
+    void ApplyThrowPose(float dt);
 
     // blok
     bool blocking_ = false;
@@ -376,6 +418,16 @@ private:
     float appear_ = 0.0f;  // s do końca wyłaniania się spod ziemi
     float stun_ = 0.0f;   // s, ogłuszenie po trafieniu / odbiciu
     float flash_ = 0.0f;  // s, czerwony błysk
+
+    // długie ogłuszenie: gwiazdki i kiwanie się
+    bool dazed_ = false;
+    float dazeW_ = 0.0f, dazeTime_ = 0.0f;
+    Vector3 crown_{0, 7, 0};        // środek okręgu gwiazdek w pozie spoczynkowej (przestrzeń modelu)
+    float crownRadius_ = 1.5f;
+    void MeasureHead();
+    void UpdateDaze(float dt);
+    void ApplyDazePose();
+    void DrawDazeStars() const;
 
     // stamina
     float stamina_ = 100.0f;
@@ -399,17 +451,18 @@ private:
     void FindSteps(A a);
     void StepSounds(A a, float before, float after, SoundEvent event);
 
-    float Seconds(A a) const;
+    float Seconds(A a) const;       // długość animacji, doskoku: całego ruchu
     float MeasureStride(A a, float fallback) const;
     float MoveSpeedScale() const { return baseMoveSpeed * moveSpeedBuff; }
-    float AttackSpeed() const  // kopnięcie nie zależy od broni; dolna granica, żeby cios zawsze się skończył
+    float AttackSpeed() const  // kopnięcie i doskok nie zależą od broni; dolna granica, żeby cios zawsze się skończył
     {
-        return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * (weapon_ && !IsKicking() ? weapon_->speed * (GripBonus() ? grip.speed : 1.0f) : 1.0f) *
+        return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * (weapon_ && !IsKicking() && !IsLeaping() ? weapon_->speed * (GripBonus() ? grip.speed : OneHandMelee() ? std::fmax(oneHandAttackSpeedBuff, 0.1f) : 1.0f) : 1.0f) *
                (attackWeak_ ? std::fmax(exhaustedSpeed, 0.1f) : 1.0f);
     }
+    bool OneHandMelee() const { return weapon_ && !HasGun() && !IsTwoHanded(); }
     bool GripBonus() const { return IsTwoHanded() && !HasGun() && !IsHeavy(); }  // broń jednoręczna w obu rękach
     float WeaponStamina() const { return weapon_ ? weapon_->stamina * (GripBonus() ? grip.stamina : 1.0f) : 1.0f; }
-    bool IsSpecial() const { return IsLunging() || IsKicking(); }
+    bool IsSpecial() const { return IsLunging() || IsKicking() || IsLeaping(); }
     void UpdateWeaponGrip();
     float MaxSpeedScale() const;
     void StartAttack(const AttackInfo& info);

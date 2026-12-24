@@ -35,6 +35,8 @@ public:
 
     // Ustawienia z pliku. fightsPerExtra: co ile walk dodatkowy przeciwnik (0 = zawsze jeden)
     void SetRules(float fightsPerExtra, float maxAtOnce) { fightsPerExtra_ = (int)fightsPerExtra; maxAtOnce_ = (int)maxAtOnce; }
+    void SetRanged(const RangedRules& rules) { ranged_ = rules; }
+    const RangedRules& Ranged() const { return ranged_; }
     void OnSettingsChanged(bool reset);
 
     void Update(const Player& target, float dt);
@@ -67,6 +69,14 @@ private:
     int maxAtOnce_ = 6;
     const GameMap* map_ = nullptr;
     Vector3 lastTarget_{0, 0, 0};               // gdzie był gracz: nowa pula pojawia się blisko niego
+
+    // Ataki dystansowe: jeden zegar dla całej puli, więc są rzadkie bez względu na liczbę przeciwników
+    RangedRules ranged_;
+    float rangedTimer_ = 0.0f;                  // s do następnego
+    float rangedWait_ = 0.0f;                   // s czekania na kogoś w dobrej odległości
+    bool rangedSecond_ = false;                 // następny może zacząć, zanim poprzedni skończy
+    void UpdateRanged(const Player& target, float dt);
+    bool LaneClear(int from, Vector3 to) const; // nic nie stoi na drodze: ani ściana, ani inny przeciwnik
 
     // Pokonany leży jeszcze chwilę na arenie, potem znika i czeka na koniec puli
     bool OnArena(int i) const { return active_[i]->Body().IsAlive() || active_[i]->Body().DeathTime() < active_[i]->respawnDelay; }

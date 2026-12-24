@@ -11,5 +11,7 @@ void Character(Player& who, const char* voice);
 
 // Kontakt broni (albo stopy) z obrońcą
 void Strike(const Player& attacker, const Player& defender, const char* defenderVoice, bool kick, Player::HitResult result);
+// Butelka przeciwnika doleciała do gracza
+void BottleHit(const Player& target, const char* targetVoice, Player::HitResult result);
 
 } // namespace sounds

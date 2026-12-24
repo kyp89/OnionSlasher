@@ -67,6 +67,12 @@ public:
 
     // waypoint: dokąd iść, gdy droga do celu jest zasłonięta (nullptr = droga wolna)
     void Update(const Player& target, float dt, const Vector3* waypoint = nullptr);
+    // Ataki dystansowe, zleca je EnemyPool. false = nie teraz (w trakcie ciosu, bloku, bez staminy)
+    bool Leap(const RangedRules& rules);
+    bool Throw(const RangedRules& rules);
+    // Przez ten czas odchodzi od gracza na podaną odległość, zamiast atakować z bliska. Nadal się broni
+    void BackOff(float seconds, float distance) { backOff_ = seconds; backOffDistance_ = distance; }
+    bool IsBackingOff() const { return backOff_ > 0.0f; }
     void Draw() const { Body().Draw(); }
     void DrawLabels(const Camera3D& cam, int defeated, bool testInfo = true) const;  // defeated: licznik pokonanych na etykiecie
 
@@ -101,6 +107,7 @@ private:
 
     float attackCooldown_ = 1.5f;
     float comboTimer_ = -1.0f;     // >0: odliczanie do drugiego kliknięcia combo
+    float backOff_ = 0.0f, backOffDistance_ = 0.0f;
     float strafeTimer_ = 0.0f;
     float strafeDir_ = 1.0f;
     int decidedSwing_ = -1;        // dla którego ciosu gracza podjęto już decyzję obronną

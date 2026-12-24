@@ -169,6 +169,7 @@ Dopisuj tu każdy asset, który trafi do `assets`. Z tej tabeli powstaną napisy
 | `naboj_strzelba_*, zamek_strzelba` | Shotgun Reload Sound effects | zer0_sol | [strona](https://opengameart.org/content/shotgun-reload-sound-effects) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
 | `magazynek_*_karabin, zamek_karabin` | Gun reload sounds | SpringySpringo | [strona](https://opengameart.org/content/gun-reload-sounds) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
 | `pusty` | Gun Reload Sound Effects | BMacZero | [strona](https://opengameart.org/content/gun-reload-sound-effects) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
+| `szklo_*` | 75 CC0 breaking / falling / hit sfx | rubberduck | [strona](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | CC0 | przycięto, mono, wyrównano głośność | 24.12.2026 |
 
 Wszystkie pliki leżą w `assets/dzwieki`. Licencję CC0 każdej paczki sprawdzono na jej stronie w dniu pobrania. Podawanie autorów nie jest wymagane, ale StarNinjas i Kenney o nie proszą, więc warto ich dopisać do napisów końcowych.
 

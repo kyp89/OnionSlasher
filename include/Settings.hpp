@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "RangedRules.hpp"
+
 class Player;
 class Dummy;
 
@@ -23,10 +25,11 @@ struct GameSettings {
     float hipCone = 20.0f;           // strzał bez celowania: szukanie przeciwnika, stopnie
     float aimSnap = 35.0f;           // początek celowania: obrót kamery do przeciwnika, stopnie
     float aimSensitivity = 0.5f;     // czułość kamery przy celowaniu
+    RangedRules ranged;              // ataki dystansowe przeciwników
     float wheelSpeed = 0.2f;         // tempo gry przy otwartym kole broni
 };
 
-// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [gra],
+// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [dystans] [gra],
 // komentarze zaczynają się od # lub ;. Brakujące klucze zostają przy wartościach z kodu.
 // W grze: F5 wczytuje plik ponownie.
 class Settings {

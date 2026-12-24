@@ -18,6 +18,7 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `burak_zly.glb` | enemy variant: angry shirtless beet + crowbar |
 | `burak_okularnik.glb` | enemy variant: big-bellied beet with square glasses + entrenching shovel |
 | `burak_zaspany.glb` | enemy variant: sleepy big-bellied beet + sword |
+| `butelka.glb` | the bottle thrown by enemies |
 | `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, pistol, rifle, shotgun, pickaxe, shovel, sledgehammer, and their settings |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | sounds (all CC0), their volumes and the list of events |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | gamepad button icons (Kenney, CC0) and the choice of the set |
@@ -85,7 +86,7 @@ All numbers (speeds, health, stamina, focus, AI, parry…) live in [assets/ustaw
 
 ### Game speed
 
-Section `[tempo]`: `baseMoveSpeed` and `baseAttackSpeed` apply to every character, `playerMoveSpeedBuff` and `playerAttackSpeedBuff` only to the player (1.25 = 25% faster). In code the buffs are `Player::moveSpeedBuff` and `Player::attackSpeedBuff` and can be changed at runtime. F5 restores the values from the file.
+Section `[tempo]`: `baseMoveSpeed` and `baseAttackSpeed` apply to every character, `playerMoveSpeedBuff` and `playerAttackSpeedBuff` only to the player (1.25 = 25% faster). `playerOneHandAttackSpeedBuff` additionally speeds up the player's swings and lunge with a melee weapon held in one hand (`Player::oneHandAttackSpeedBuff`). In code the buffs are `Player::moveSpeedBuff` and `Player::attackSpeedBuff` and can be changed at runtime. F5 restores the values from the file.
 
 ### Stamina and exhaustion
 
@@ -128,6 +129,22 @@ The pickaxe, shovel and sledgehammer (`dwurecz = 1` in `bronie.ini`) are always 
 - Weapon numbers are in `bronie.ini` (`skupienie`, `dwurecz`, `druga_dlon`), the two-hand grip multipliers in `ustawienia.ini`, section `[dwurecz]`.
 - Three of the beets randomly bring either their usual weapon or a sledgehammer, pickaxe or shovel (the `heavy` list in `src/main.cpp`). When the player holds a two-handed weapon, some enemies (`szansa_dwurecz` in `[ai]`) take theirs in both hands and the rest only dodge.
 - The game computes the poses and swings (`Player::ApplyTwoHandPose`), so no animations are needed. A new two-handed weapon needs its right-hand grip at (0,0,0) and the left-hand point in `druga_dlon`.
+
+### Stagger
+
+A character whose attack was parried or whose guard was broken sways and has stars circling its head, both the player and enemies. The stars last exactly as long as the character cannot act. The short flinch after a normal hit, a block or a kick does not show them.
+
+- Numbers in `ustawienia.ini`, sections `[gracz]` and `[przeciwnik]`: `gwiazdki_od` (minimum stagger length in seconds), `gwiazdki_kiwanie` (sway in degrees). Stagger length: `parada_ogluszenie`, `ogluszenie_przelamanie`.
+- Code: `Player::UpdateDaze` / `ApplyDazePose`, drawing in `include/DazeStars.hpp`. No Blender animations needed.
+
+### Enemy ranged attacks
+
+An enemy can throw a bottle (from 4–12 m) or leap at the player (from 4–5 m). It is rare: the whole pool shares one timer (6–11 s pause) and usually only one enemy does it at a time, only when the player is facing it and nothing stands in the way. When everyone is too close, one of them occasionally walks off to attack from a distance.
+
+- The bottle flies to where the player stood when it was thrown. Dodge or run sideways to avoid it; a block or parry stops it.
+- The leap is a crouch with the weapon overhead, a jump and a blow on landing. The landing spot is fixed at take-off. A one-handed block does not stop it, a two-handed one does.
+- Hitting the enemy during the wind-up cancels both attacks.
+- Numbers: `ustawienia.ini`, section `[dystans]`. Code: `EnemyPool::UpdateRanged`, `Player::StartLeap` / `StartThrow`, `src/Bottles.cpp`. Model: `assets/butelka.glb`.
 
 ### Guns
 

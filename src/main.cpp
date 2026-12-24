@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Audio.hpp"
+#include "Bottles.hpp"
 #include "ButtonIcons.hpp"
 #include "CharacterMenu.hpp"
 #include "Display.hpp"
@@ -76,7 +77,7 @@ Strike ResolveStrike(Player& attacker, Player& defender, int& lastSwing, float b
         else fx.Add(head, Tr().kicked, ORANGE);
         return st;
     }
-    st.result = defender.ReceiveHit(attacker.Position(), attacker.ThreatSide(), breakChance, attacker.StrikeDamage(), attacker.IsHeavy());
+    st.result = defender.ReceiveHit(attacker.Position(), attacker.ThreatSide(), breakChance, attacker.StrikeDamage(), attacker.StrikePierces());
     sounds::Strike(attacker, defender, defenderVoice, kick, st.result);
     switch (st.result) {
         case Player::HitResult::Parried:
@@ -179,6 +180,7 @@ struct Game {
     World world;
     GameMap map;
     EnemyPool pool;           // przeciwnicy z AI
+    Bottles bottles;          // rzucane przez przeciwników
     bool arenaLoaded = false; // world i pool: dopiero po pierwszym wyborze mapy
     bool testInfo = false;    // F1: sterowanie, stan postaci, skupienie, FPS, podpisy przeciwników
     std::string mapName;      // mapa w grze, "" = zielona arena
@@ -213,6 +215,7 @@ void LoadArena(Game& g)
     };
 
     g.pool.SetMap(&g.map);
+    if (!g.bottles.Load(FindAsset("assets/butelka.glb"), g.toon.Get())) TraceLog(LOG_WARNING, "Brak modelu butelki");
     if (!g.pool.Load(enemies, g.toon.Get())) TraceLog(LOG_ERROR, "Brak modeli przeciwnika");
     // Ci przeciwnicy przychodzą czasem z bronią dwuręczną (losowanie przy każdym pojawieniu się)
     const std::pair<const char*, const char*> heavy[] = {
@@ -234,6 +237,8 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     World& world = g.world;
     GameMap& map = g.map;
     EnemyPool& pool = g.pool;
+    Bottles& bottles = g.bottles;
+    bottles.Clear();
     bool& testInfo = g.testInfo;
 
     // Ustawienia z pliku (F5 w grze = wczytaj ponownie)
@@ -243,6 +248,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     auto loadSettings = [&] {  // te same wartości dla każdego przeciwnika
         for (auto& d : pool.All()) settings.LoadAndApply(settingsPath, player, *d, game);
         pool.SetRules(game.fightsPerExtra, game.maxEnemies);
+        pool.SetRanged(game.ranged);
     };
     loadSettings();
     const Weapon* const startWeapon = weapons.Find("miecz");
@@ -300,6 +306,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         pool.Draw();
         player.Draw();
         shooting.Draw();
+        bottles.Draw(pool);
         // na końcu, żeby postacie były widoczne przez obiekty, które zasłaniają gracza
         if (map.IsLoaded()) map.DrawSeeThrough(camera.Get());
         else world.DrawSeeThrough(camera.Get());
@@ -371,6 +378,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
                 player.Respawn(map.Start().pos, map.Start().yaw);
                 camera.Init(player.Position(), player.Yaw());
                 pool.Restart(player.Position());
+                bottles.Clear();
             }
             loadSettings();
             player.Grow(std::pow(1.0f + game.winGrowth, (float)wins), std::pow(1.0f + game.winStaminaGrowth, (float)wins));  // zachowaj postęp z wygranych
@@ -539,6 +547,22 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
                 hitStop = game.parryHitStop;
                 parryFlash = 0.15f;
             }
+        }
+
+        // Butelki przeciwników
+        for (int i = 0; i < pool.Count(); ++i)
+            if (pool[i].Body().ThrewThisFrame()) bottles.Throw(pool[i], player, pool.Ranged());
+        for (const Bottles::Event& e : bottles.Update(player, map, dt)) {
+            const Vector3 head = Vector3Add(player.Position(), {0.0f, 2.1f, 0.0f});
+            sounds::BottleHit(player, heroVoice, e.result);
+            using R = Player::HitResult;
+            if (e.dodged) fx.Add(head, Tr().dodged, SKYBLUE);
+            else if (e.result == R::Parried) fx.Add(head, Tr().parry, GOLD, 40);
+            else if (e.result == R::Blocked) fx.Add(head, Tr().blocked, YELLOW);
+            else if (e.result == R::GuardBroken) fx.Add(head, Tr().guardBreak, ORANGE, 34);
+            else if (e.result == R::Killed) fx.Add(head, Tr().defeated, MAROON, 40);
+            else if (e.result == R::Damaged) fx.Add(head, Tr().hit, RED);
+            if (e.dodged || e.result == R::Blocked || e.result == R::Parried) FocusText(fx, *e.thrower, e.thrower->OnPlayerDefended());
         }
 
         // Gracz pokonany -> odrodzenie
@@ -739,6 +763,7 @@ int main()
 
     if (g.arenaLoaded) {
         g.pool.Unload();
+        g.bottles.Unload();
         g.map.Unload();
         g.world.Unload();
     }

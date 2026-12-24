@@ -18,6 +18,7 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `burak_zly.glb` | przeciwnik (wariant): zły burak bez koszulki, z łomem |
 | `burak_okularnik.glb` | przeciwnik (wariant): brzuchaty burak w kwadratowych okularach, z saperką |
 | `burak_zaspany.glb` | przeciwnik (wariant): zaspany burak z brzuchem, z mieczem |
+| `butelka.glb` | butelka, którą rzucają przeciwnicy |
 | `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka, pistolet, karabin, strzelba, kilof, łopata, młot i ich ustawienia |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | dźwięki (wszystkie na licencji CC0), ich głośności i lista zdarzeń |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | obrazki przycisków pada (Kenney, CC0) i wybór zestawu |
@@ -89,7 +90,7 @@ Wszystkie liczby (prędkości, życie, stamina, skupienie, AI, parada…) są w 
 
 ### Tempo gry
 
-W sekcji `[tempo]`: `baseMoveSpeed` i `baseAttackSpeed` działają na wszystkie postacie, a `playerMoveSpeedBuff` i `playerAttackSpeedBuff` tylko na gracza (1.25 = o 25% szybciej). W kodzie buffy to `Player::moveSpeedBuff` i `Player::attackSpeedBuff`, można je zmieniać w trakcie gry. F5 przywraca wartości z pliku.
+W sekcji `[tempo]`: `baseMoveSpeed` i `baseAttackSpeed` działają na wszystkie postacie, a `playerMoveSpeedBuff` i `playerAttackSpeedBuff` tylko na gracza (1.25 = o 25% szybciej). `playerOneHandAttackSpeedBuff` dodatkowo przyspiesza ciosy i wypad gracza białą bronią trzymaną w jednej ręce (`Player::oneHandAttackSpeedBuff`). W kodzie buffy to `Player::moveSpeedBuff` i `Player::attackSpeedBuff`, można je zmieniać w trakcie gry. F5 przywraca wartości z pliku.
 
 ### Stamina i wycieńczenie
 
@@ -132,6 +133,22 @@ Kilof, łopata i młot (`dwurecz = 1` w `bronie.ini`) są zawsze trzymane oburą
 - Liczby broni są w `bronie.ini` (`skupienie`, `dwurecz`, `druga_dlon`), a mnożniki chwytu oburącz w `ustawienia.ini`, sekcja `[dwurecz]`.
 - Burak z cygarem, zły burak i burak w okularach przychodzą losowo ze swoją zwykłą bronią albo z młotem, kilofem i łopatą (lista `heavy` w `src/main.cpp`). Gdy gracz trzyma broń dwuręczną, część przeciwników (`szansa_dwurecz` w `[ai]`) bierze swoją w obie ręce, a reszta tylko odskakuje.
 - Pozy i zamachy liczy gra (`Player::ApplyTwoHandPose`), animacji nie trzeba. Nowa broń dwuręczna: chwyt prawej dłoni w (0,0,0), punkt lewej w `druga_dlon`.
+
+### Ogłuszenie
+
+Postać, której cios sparowano albo której przełamano blok, kiwa się i ma gwiazdki wokół głowy. Dotyczy gracza i przeciwników. Gwiazdki są tak długo, jak postać nie może działać, więc pokazują, kiedy można bezpiecznie uderzyć. Krótkie zachwianie po zwykłym trafieniu, bloku czy kopnięciu ich nie daje.
+
+- Liczby w `ustawienia.ini`, sekcje `[gracz]` i `[przeciwnik]`: `gwiazdki_od` (od ilu sekund ogłuszenia), `gwiazdki_kiwanie` (stopnie). Czas ogłuszenia: `parada_ogluszenie`, `ogluszenie_przelamanie`.
+- Kod: `Player::UpdateDaze` / `ApplyDazePose`, rysowanie w `include/DazeStars.hpp`. Bez animacji z Blendera, działa u każdej postaci.
+
+### Ataki dystansowe przeciwników
+
+Przeciwnik może rzucić butelką (z 4–12 m) albo zaatakować z doskoku (z 4–5 m). Robi to rzadko: cała pula ma wspólny zegar (6–11 s przerwy) i zwykle atakuje jeden naraz. Atakuje tylko ten, którego gracz ma przed sobą i na którego drodze nic nie stoi. Gdy wszyscy są za blisko, jeden co jakiś czas odchodzi na odległość ataku.
+
+- Butelka leci tam, gdzie gracz stał w chwili rzutu. Omija ją unik albo bieg w bok, zatrzymuje blok i parada.
+- Doskok to przysiad z bronią nad głową, skok i cios przy lądowaniu. Miejsce lądowania jest ustalone w chwili wybicia. Blok jedną ręką go nie zatrzymuje (jak broni dwuręcznej), blok oburącz tak.
+- Trafienie w trakcie zamachu przerywa oba ataki.
+- Liczby są w `ustawienia.ini`, sekcja `[dystans]`. Kod: `EnemyPool::UpdateRanged` (kto i kiedy), `Player::StartLeap` / `StartThrow` (ruch, bez animacji z Blendera), `src/Bottles.cpp` (butelki w locie). Model: `assets/butelka.glb`.
 
 ### Broń palna
 

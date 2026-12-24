@@ -63,6 +63,8 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
     add("ogluszenie_kopniecie",  &p.kickStun,         "s po kopnięciu");
     add("ogluszenie_trafienie",  &p.hitStun,          "s po zwykłym trafieniu (0 = brak)");
     add("ogluszenie_przelamanie",&p.guardBreakStun,   "s po przełamaniu bloku");
+    add("gwiazdki_od",           &p.dazeFrom,         "s: ogłuszenie co najmniej tak długie widać (gwiazdki i kiwanie się)");
+    add("gwiazdki_kiwanie",      &p.dazeSway,         "stopnie, o tyle kiwa się ogłuszona postać (0 = stoi prosto)");
     add("bufor_ataku",           &p.attackBufferTime, "s: atak wciśnięty w ogłuszeniu wykona się po nim");
     add("czas_podniesienia_bloku",&p.blockRaiseTime,  "s");
     add("skala_siekiery",        &p.axeScale,         "powiększenie siekiery względem modelu");
@@ -92,6 +94,7 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     params.push_back({"tempo", "baseAttackSpeed", &game.baseAttackSpeed, "ciosy wszystkich postaci (1 = normalne), razy szybkosc z bronie.ini"});
     params.push_back({"tempo", "playerMoveSpeedBuff", &player.moveSpeedBuff, "tylko gracz: 1 = bez zmian, 1.25 = o 25% szybciej"});
     params.push_back({"tempo", "playerAttackSpeedBuff", &player.attackSpeedBuff, "tylko gracz, też wypad i kopnięcie: 1 = bez zmian, 1.25 = o 25% szybciej"});
+    params.push_back({"tempo", "playerOneHandAttackSpeedBuff", &player.oneHandAttackSpeedBuff, "tylko gracz, dodatkowo dla ciosów i wypadu białą bronią w jednej ręce: 1.15 = o 15% szybciej"});
 
     auto gun = [&](const char* k, float* v, const char* c) { params.push_back({"strzelanie", k, v, c}); };
     GunRules& r = player.gun;
@@ -151,6 +154,27 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     ai("skupienie_odnawianie",   &dummy.focusRegen,         "na sekundę");
     ai("skupienie_opoznienie",   &dummy.focusRegenDelay,    "s spokoju przed odnawianiem");
     ai("przelamanie_max",        &dummy.maxBlockBreak,      "szansa (0..1) przełamania bloku przy skupieniu 0");
+
+    auto ranged = [&](const char* k, float* v, const char* c) { params.push_back({"dystans", k, v, c}); };
+    RangedRules& d = game.ranged;
+    ranged("przerwa_min",           &d.pauseMin,     "s między atakami dystansowymi, wspólne dla wszystkich przeciwników");
+    ranged("przerwa_max",           &d.pauseMax,     "s");
+    ranged("szansa_drugiego",       &d.secondChance, "% szans, że zaraz po jednym zaatakuje następny (0 = zawsze jeden naraz)");
+    ranged("szansa_doskoku",        &d.leapChance,   "% doskoków tam, gdzie można też rzucić butelką");
+    ranged("cofanie_po",         &d.backOffAfter, "s: gdy wszyscy są za blisko, po tym czasie jeden odchodzi, żeby zaatakować z daleka (0 = nigdy)");
+    ranged("butelka_zasieg_min",    &d.throwMin,     "m od gracza");
+    ranged("butelka_zasieg_max",    &d.throwMax,     "m od gracza");
+    ranged("butelka_zamach",        &d.throwWindup,  "s, zanim butelka wyleci z dłoni");
+    ranged("butelka_predkosc",      &d.bottleSpeed,  "m/s");
+    ranged("butelka_obrazenia",     &d.bottleDamage, "ile życia zabiera");
+    ranged("butelka_koszt",         &d.throwCost,    "stamina przeciwnika");
+    ranged("doskok_zasieg_min",     &d.leapMin,      "m od gracza");
+    ranged("doskok_zasieg_max",     &d.leapMax,      "m od gracza");
+    ranged("doskok_zamach",         &d.leapWindup,   "s przysiadu z bronią nad głową");
+    ranged("doskok_lot",            &d.leapFlight,   "s lotu");
+    ranged("doskok_obrazenia",      &d.leapDamage,   "mnożnik obrażeń broni");
+    ranged("doskok_koszt",          &d.leapCost,     "stamina przeciwnika");
+    ranged("doskok_przebija_blok",  &d.leapPierces,  "1 = blok i parada jedną ręką go nie zatrzymują, 0 = zatrzymują");
 
     auto g = [&](const char* k, float* v, const char* c) { params.push_back({"gra", k, v, c}); };
     g("odstep_postaci",   &game.personalSpace,      "m: minimalna odległość między postaciami");
@@ -230,6 +254,7 @@ bool Settings::Write(const std::string& path, Player& player, Dummy& dummy, Game
                                {"gracz", "Postać gracza"},
                                {"przeciwnik", "Postać przeciwnika (manekina) - te same parametry co gracz"},
                                {"ai", "Zachowanie przeciwnika i jego skupienie"},
+                               {"dystans", "Ataki dystansowe przeciwników: rzut butelką i atak z doskoku"},
                                {"gra", "Ogólne"}};
     auto params = Bind(player, dummy, game);
     for (auto& t : titles) {

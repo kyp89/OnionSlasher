@@ -43,6 +43,10 @@ void Character(Player& who, const char* voice)
     on(Player::SndBolt, ForWeapon("zamek", who.CurrentWeapon()));
     on(Player::SndEmpty, "pusty");
     on(Player::SndKick, "kopniecie_zamach");
+    on(Player::SndLeap, "doskok");
+    on(Player::SndSlam, "doskok_uderzenie");
+    on(Player::SndThrow, "butelka_rzut");
+    if (ev & (Player::SndLeap | Player::SndThrowReady)) audio::PlayAt("ostrzezenie", p);  // zapowiedź: atak może przyjść spoza ekranu
     if (ev & (Player::SndSwing | Player::SndLunge | Player::SndKick)) audio::PlayAt(Voice(voice, "atak"), p);
 }
 
@@ -66,6 +70,18 @@ void Strike(const Player& attacker, const Player& defender, const char* defender
     } else {
         audio::PlayAt(Voice(defenderVoice, "bol"), p);
     }
+}
+
+void BottleHit(const Player& target, const char* targetVoice, Player::HitResult result)
+{
+    using R = Player::HitResult;
+    const Vector3 p = target.Position();  // brzęk szkła gra Bottles
+    if (result == R::None) return;
+    if (result == R::Parried) audio::PlayAt("parada", p);
+    if (result == R::Parried || result == R::Blocked) return;
+    audio::PlayAt("trafienie", p);
+    if (result == R::GuardBroken) audio::PlayAt("przelamanie", p);
+    audio::PlayAt(Voice(targetVoice, result == R::Killed ? "smierc" : "bol"), p);
 }
 
 } // namespace sounds

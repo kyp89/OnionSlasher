@@ -1,5 +1,6 @@
 #include "Player.hpp"
 
+#include "DazeStars.hpp"
 #include "GameInput.hpp"
 #include "ThirdPersonCamera.hpp"
 #include "ToonShader.hpp"
@@ -27,6 +28,9 @@ constexpr float kRollMoveEnd = B(14);     // potem postać już stoi na nogach i
 constexpr float kLungeMoveStart = B(3), kLungeMoveEnd = B(8);
 constexpr float kKickMoveStart = B(1), kKickMoveEnd = B(6);
 constexpr float kKickStep = 0.5f;         // m, krok w stronę przeciwnika
+// Doskok: ile przed graczem ląduje przeciwnik i ile trwa podnoszenie się po ciosie
+constexpr float kLeapShort = 1.6f, kLeapRecover = 0.6f;
+constexpr float kThrowFollow = 0.4f;       // s ruchu ręki po wypuszczeniu butelki
 constexpr float kSpecialFadeIn = 0.08f, kSpecialFadeOut = 0.12f;
 constexpr float kSwingSoundLead = 0.07f;  // s, o tyle świst broni wyprzedza fazę trafienia
 constexpr float kShotBuffer = 0.25f;       // s, wciśnięty strzał poczeka tyle na podniesienie broni i koniec przerwy
@@ -34,7 +38,12 @@ constexpr float kRaiseHold = 0.7f;         // s, tyle broń zostaje podniesiona 
 constexpr float kMaxTwist = 75.0f * DEG2RAD;     // tyle góra ciała może się skręcić względem nóg
 constexpr float kBackpedal = 95.0f * DEG2RAD;    // bieg pod większym kątem do celownika = bieg tyłem
 constexpr float kRaiseTime = 0.1f;         // s podnoszenia broni
+constexpr float kSwayRate = 7.0f;          // rad/s kiwania się w ogłuszeniu
 constexpr float kBodyFall = 0.42f;         // s po śmierci, ciało uderza o ziemię (DeathTilt)
+constexpr float kStarHeight = 0.95f;       // gwiazdki ogłuszenia: 0 = barki, 1 = czubek głowy
+constexpr float kStarWidth = 0.75f;        // wysokość, na której mierzona jest szerokość głowy
+constexpr float kStarGap = 0.12f;          // m od głowy
+constexpr float kDazeIn = 0.12f, kDazeOut = 0.2f;  // s pojawiania się i znikania
 constexpr float kRollFadeIn = 0.08f, kRollFadeOut = 0.15f;
 
 const char* kNames[] = {
@@ -43,7 +52,7 @@ const char* kNames[] = {
     "Unik_Przod", "Unik_Tyl", "Unik_Lewo", "Unik_Prawo",
     "Blok_Lewa", "Blok_LewaGora", "Blok_Prawa", "Blok_PrawaGora",
     "Przewrot_Przod", "Przewrot_Tyl", "Przewrot_Lewo", "Przewrot_Prawo",
-    "Wypad", "Kopniecie",
+    "Wypad", "Kopniecie", "Doskok",
 };
 const char* kBlockNames[] = {"lewa", "lewa gora", "prawa", "prawa gora"};
 
@@ -106,6 +115,7 @@ bool Player::Load(const std::string& characterGlb, const Weapon* weapon, Shader 
     stamina_ = maxStamina;
     TraceLog(LOG_INFO, "PLAYER: animacje: %d, kosci: %d, kosc siekiery: %d", rawAnimCount_, lib_.BoneCount(), axeBone_);
     MeasureBody();
+    MeasureHead();
     springs_.Build(model_, lib_);
     BuildPose(0.0f);
     return true;
@@ -221,7 +231,7 @@ void Player::StepSounds(A a, float before, float after, SoundEvent event)
     }
 }
 
-float Player::Seconds(A a) const { return (lib_.Length(anim_[a]) - 1.0f) / kFps; }
+float Player::Seconds(A a) const { return a == Leap ? leapLand_ + kLeapRecover : (lib_.Length(anim_[a]) - 1.0f) / kFps; }
 
 float Player::MaxSpeedScale() const
 {
@@ -582,6 +592,7 @@ float Player::StrikeDamage() const
     const float base = weapon_ ? weapon_->damage * (GripBonus() && !IsKicking() ? grip.damage : 1.0f) : 1.0f;
     if (IsLunging()) return base * lungeDamage;
     if (IsKicking()) return kickWeak_ ? 0.0f : base * kickDamage;
+    if (IsLeaping()) return base * leapDamage_;
     return attackWeak_ ? base * exhaustedDamage : base;
 }
 
@@ -633,9 +644,20 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
     const float soundAt = atk_.hitStart - kSwingSoundLead * AttackSpeed();
     if (prev < soundAt && atkTime_ >= soundAt) soundEvents_ |= IsLunging() ? SndLunge : IsKicking() ? SndKick : SndSwing;
 
+    if (IsLeaping() && prev < leapTakeoff_ && atkTime_ >= leapTakeoff_) {  // wybicie: od teraz kierunek i długość skoku są stałe
+        const Vector3 to = {leapTarget_.x - position_.x, 0.0f, leapTarget_.z - position_.z};
+        specialDistance_ = Clamp(Vector3Length(to) - kLeapShort, 0.0f, leapReach_);
+        const float flight = (leapLand_ - leapTakeoff_) / AttackSpeed();
+        velocity_.y = 0.5f * gravity * flight;  // grawitacja (UpdateJump) sprowadzi go na ziemię dokładnie po czasie lotu
+        grounded_ = false;
+        soundEvents_ |= SndLeap;
+    }
+    if (IsLeaping() && prev < leapLand_ && atkTime_ >= leapLand_) soundEvents_ |= SndSlam;
+
     if (IsSpecial()) {
-        const bool lunge = IsLunging();
-        const float a = lunge ? kLungeMoveStart : kKickMoveStart, b = lunge ? kLungeMoveEnd : kKickMoveEnd;
+        const bool lunge = IsLunging(), leap = IsLeaping();
+        const float a = leap ? leapTakeoff_ : lunge ? kLungeMoveStart : kKickMoveStart;
+        const float b = leap ? leapLand_ : lunge ? kLungeMoveEnd : kKickMoveEnd;
         // tylko ta część klatki, która mieści się w oknie ruchu, więc dystans nie zależy od liczby klatek
         const float part = dt > 0.0f ? std::fmax(0.0f, std::fmin(atkTime_, b) - std::fmax(prev, a)) / dt : 0.0f;
         const float v = specialDistance_ / (b - a) * part;
@@ -757,6 +779,7 @@ int Player::ThreatSide() const
         case AtkRight1: return 2;  // płasko z naszej lewej -> jego prawa
         case AtkRight2: return 0;
         case Lunge:     return 0;  // pchnięcie prawą ręką
+        case Leap:      return 1;  // znad głowy
         default:        return -1;
     }
 }
@@ -923,8 +946,11 @@ void Player::Respawn(Vector3 position, float yaw)
     deathTime_ = 0.0f;
     appear_ = appearTime;
     if (appearTime > 0.0f) soundEvents_ |= SndAppear;
-    stun_ = flash_ = 0.0f;
+    stun_ = flash_ = dazeW_ = 0.0f;
+    dazed_ = false;
     attacking_ = jumping_ = dodging_ = rolling_ = blocking_ = false;
+    throwTime_ = -1.0f;
+    throwW_ = 0.0f;
     sinceDodge_ = sinceAttackPress_ = 99.0f;
     specialW_ = 0.0f;
     holdKey_ = -1;
@@ -1231,6 +1257,33 @@ void Player::MeasureBody()
     bodyRadius_ = Clamp(r[r.size() * 95 / 100], 0.6f, 2.2f);
 }
 
+// Gwiazdki krążą przy czubku głowy, żeby nie zasłaniać oczu, i tuż za jej obrysem (z kapeluszem, bez liści)
+void Player::MeasureHead()
+{
+    if (bodyBone_ < 0 || armBones_[0][0] < 0) return;
+    const Transform* bind = model_.skeleton.bindPose;
+    const int hat = lib_.BoneIndex("kapelusz");
+    std::vector<Vector3> head;
+    float shoulder = bind[armBones_[0][0]].translation.y, top = shoulder;
+    for (int m = 0; m < model_.meshCount; ++m) {
+        const Mesh& mesh = model_.meshes[m];
+        if (!mesh.boneIndices || !mesh.boneWeights) continue;
+        for (int v = 0; v < mesh.vertexCount; ++v) {
+            const int bone = mesh.boneIndices[v * 4];
+            const Vector3 p = {mesh.vertices[v * 3], mesh.vertices[v * 3 + 1], mesh.vertices[v * 3 + 2]};
+            if ((bone != bodyBone_ && bone != hat) || mesh.boneWeights[v * 4] < 0.5f || p.y < shoulder) continue;
+            head.push_back(p);
+            top = std::fmax(top, p.y);
+        }
+    }
+    if (head.empty()) return;
+    const float y = Lerp(shoulder, top, kStarWidth), band = (top - shoulder) * 0.12f;
+    float radius = 0.0f;
+    for (const Vector3& p : head) if (std::fabs(p.y - y) < band) radius = std::fmax(radius, std::hypot(p.x, p.z));
+    crown_ = {0.0f, Lerp(shoulder, top, kStarHeight), 0.0f};
+    crownRadius_ = radius + kStarGap / modelScale;
+}
+
 Player::Hold Player::MakeHold(Vector3 pos, Vector3 along, Vector3 edge, float twist, float lean)
 {
     const Vector3 y = Vector3Normalize(along);
@@ -1288,6 +1341,21 @@ Player::Hold Player::SwingHold(float k) const
                     (k < 0.0f ? 0.12f * k : 0.0f) + (flat ? 0.08f : 0.26f) * power * Saturate(k + 0.4f));
 }
 
+// Doskok: broń idzie nad głowę i za nią, a tuż przed lądowaniem spada pionowo w dół
+Player::Hold Player::LeapHold(float t) const
+{
+    constexpr float kRaised = 125.0f * DEG2RAD, kDown = -30.0f * DEG2RAD;  // kąt broni od poziomu
+    const float fall = Smooth((t - (leapLand_ - 0.16f)) / 0.2f);
+    const float up = Smooth(t / std::fmax(leapTakeoff_ * 0.7f, 0.05f));
+    const float a = Lerp(kRaised, kDown, fall);
+    const float r = bodyRadius_ + kHandGap;
+    const Vector3 raised = {-0.1f, 1.5f, 0.75f * r}, front = {-0.1f, 0.2f, r + 0.5f}, down = {-0.1f, -0.9f, r + 0.2f};
+    const Vector3 pos = fall < 0.5f ? Vector3Lerp(raised, front, fall * 2.0f) : Vector3Lerp(front, down, fall * 2.0f - 1.0f);
+    Hold hold = MakeHold(pos, {0.0f, std::sin(a), std::cos(a)}, {0.0f, -std::cos(a), std::sin(a)}, 0.0f, Lerp(-0.22f * up, 0.4f, fall));
+    const float rest = Smooth((t - leapLand_ - 0.25f) / (kLeapRecover - 0.25f));  // powrót do postawy
+    return rest > 0.0f ? BlendHold(hold, RestHold(), rest) : hold;
+}
+
 // Wypad: broń cofa się do biodra i idzie prosto w przód
 Player::Hold Player::LungeHold(float t) const
 {
@@ -1298,7 +1366,7 @@ Player::Hold Player::LungeHold(float t) const
 
 void Player::ApplyTwoHandPose(float dt)
 {
-    const bool show = weapon_ && !HasGun() && IsTwoHanded();
+    const bool show = weapon_ && !HasGun() && (IsTwoHanded() || IsLeaping());  // doskok zawsze oburącz
     holdW_ = Approach(holdW_, show ? 1.0f : 0.0f, dt / 0.15f);
     if (holdW_ <= 0.0f) { holdKey_ = -1; return; }
     if (!weapon_ || HasGun() || axeBone_ < 0 || bodyBone_ < 0) return;
@@ -1314,7 +1382,9 @@ void Player::ApplyTwoHandPose(float dt)
         holdTime_ = 0.0f;
     }
     holdTime_ += dt;
-    if (swing && !IsLunging()) {
+    if (IsLeaping()) {
+        hold_ = BlendHold(holdFrom_, LeapHold(atkTime_), holdBlend_ > 0.0f ? Smooth(holdTime_ / holdBlend_) : 1.0f);
+    } else if (swing && !IsLunging()) {
         const float back = atk_.hitStart * kSwingWindup, end = atk_.hitEnd + kSwingFollow;
         if (atkTime_ < back) hold_ = BlendHold(holdFrom_, SwingHold(-1.0f), Smooth(atkTime_ / back));
         else hold_ = SwingHold(Lerp(-1.0f, 1.0f, Smooth((atkTime_ - back) / (end - back))));
@@ -1398,6 +1468,99 @@ void Player::ApplyTwoHandPose(float dt)
 }
 
 // ---------------------------------------------------------------------------------------------
+// Ataki dystansowe przeciwników
+// ---------------------------------------------------------------------------------------------
+bool Player::StartLeap(const RangedRules& rules)
+{
+    if (!IsTargetable() || !weapon_ || HasGun() || attacking_ || IsThrowing() || IsDodging() || jumping_ || !grounded_ || stun_ > 0.0f) return false;
+    if (stamina_ < rules.leapCost) return false;
+    Spend(rules.leapCost);
+    leapTakeoff_ = std::fmax(rules.leapWindup, 0.1f);
+    leapLand_ = leapTakeoff_ + std::fmax(rules.leapFlight, 0.1f);
+    leapDamage_ = rules.leapDamage;
+    leapPierces_ = rules.leapPierces > 0.0f;
+    leapReach_ = rules.leapMax;
+    leapTarget_ = Vector3Add(position_, Forward());
+    blocking_ = false;
+    StartSpecial({Leap, Count, 99.0f, leapLand_, leapLand_ - 0.05f, leapLand_ + 0.08f}, yaw_, 0.0f);
+    return true;
+}
+
+void Player::AimLeap(Vector3 target)
+{
+    if (!IsLeaping() || atkTime_ >= leapTakeoff_) return;
+    leapTarget_ = target;
+    if (Vector2Distance({target.x, target.z}, {position_.x, position_.z}) > 0.1f)
+        specialYaw_ = std::atan2(target.x - position_.x, target.z - position_.z);
+}
+
+bool Player::StartThrow(const RangedRules& rules)
+{
+    if (!IsTargetable() || attacking_ || IsThrowing() || IsDodging() || jumping_ || stun_ > 0.0f) return false;
+    if (bodyBone_ < 0 || armBones_[1][2] < 0 || axeBone_ < 0 || stamina_ < rules.throwCost) return false;
+    Spend(rules.throwCost);
+    throwWindup_ = std::fmax(rules.throwWindup, 0.1f);
+    throwTime_ = 0.0f;
+    soundEvents_ |= SndThrowReady;
+    return true;
+}
+
+void Player::UpdateThrow(float dt)
+{
+    threw_ = false;
+    if (!IsThrowing()) return;
+    if (!alive_ || stun_ > 0.0f || attacking_) { throwTime_ = -1.0f; return; }  // trafiony w zamachu
+    const float prev = throwTime_;
+    throwTime_ += dt;
+    if (prev < throwWindup_ && throwTime_ >= throwWindup_) {
+        threw_ = true;
+        soundEvents_ |= SndThrow;
+    }
+    if (throwTime_ >= throwWindup_ + kThrowFollow) throwTime_ = -1.0f;
+}
+
+// Lewa ręka: do tyłu nad bark, potem szybko w przód. Prawa z bronią zostaje, jak była
+void Player::ApplyThrowPose(float dt)
+{
+    throwW_ = Approach(throwW_, IsThrowing() ? 1.0f : 0.0f, dt / 0.15f);
+    if (throwW_ <= 0.0f || bodyBone_ < 0 || axeBone_ < 0) return;
+    for (int b : armBones_[1]) if (b < 0) return;
+    // 0 = ręka z tyłu, 1 = wyciągnięta w przód (butelka wylatuje w połowie), po rzucie opada
+    constexpr float kSnap = 0.12f;
+    const float k = IsThrowing() ? Smooth((throwTime_ - throwWindup_ + kSnap * 0.5f) / kSnap) : 1.0f;
+    const float w = Smooth(throwW_);
+    RotateTorso(QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, Lerp(0.6f, -0.45f, k) * w));
+
+    tmp_ = pose_;
+    lib_.ToGlobal(tmp_, global_);
+    const Transform* bind = model_.skeleton.bindPose;
+    const Quaternion torso = QuaternionMultiply(global_[bodyBone_].rotation, QuaternionInvert(bind[bodyBone_].rotation));
+    const Vector3 shoulder = global_[armBones_[1][0]].translation;
+    const Vector3 back = {0.9f, 1.5f, -0.9f}, front = {0.1f, 0.5f, 2.6f};
+    Vector3 reach = Vector3Lerp(back, front, k);
+    reach.y += 0.8f * std::sin(k * PI);  // łukiem nad barkiem
+    ReachArm(armBones_[1], Vector3Add(shoulder, Vector3RotateByQuaternion(reach, torso)),
+             Vector3RotateByQuaternion({1.0f, -0.3f, -0.2f}, torso));
+    std::vector<float> mask(pose_.size(), 0.0f);
+    for (int b : armBones_[1]) mask[b] = 1.0f;
+    BlendPoseMasked(pose_, tmp_, w, mask);
+}
+
+Matrix Player::ThrowHandWorld() const
+{
+    const int hand = armBones_[1][2];
+    if (hand < 0 || axeBone_ < 0) return MatrixTranslate(position_.x, position_.y + 1.5f, position_.z);
+    const Transform& t = global_[hand];
+    const Vector3 along = Vector3RotateByQuaternion({0.0f, 1.0f, 0.0f}, t.rotation);
+    const Vector3 palm = Vector3Add(t.translation, Vector3Scale(along, Vector3Length(lib_.BindLocal()[axeBone_].translation)));
+    const Matrix world = WorldMatrix();
+    // skala postaci nie dotyczy butelki, więc z macierzy biorę tylko punkt i kierunek
+    const Vector3 at = Vector3Transform(palm, world);
+    const Vector3 y = Vector3Normalize(Vector3Subtract(Vector3Transform(Vector3Add(palm, along), world), at));
+    return MatrixMultiply(QuaternionToMatrix(QuaternionFromVector3ToVector3({0.0f, 1.0f, 0.0f}, y)), MatrixTranslate(at.x, at.y, at.z));
+}
+
+// ---------------------------------------------------------------------------------------------
 // Poza końcowa
 // ---------------------------------------------------------------------------------------------
 void Player::ApplyUpperBody(const LocalPose& src, float w)
@@ -1409,6 +1572,49 @@ void Player::ApplyUpperBody(const LocalPose& src, float w)
         const Quaternion loco = pose_[bodyBone_].rotation;
         pose_[bodyBone_].rotation = QuaternionSlerp(loco, QuaternionNormalize(QuaternionMultiply(delta, loco)), w);
     }
+}
+
+void Player::SampleSpecial()
+{
+    if (specialAnim_ != Leap) { lib_.Sample(anim_[specialAnim_], specialTime_ * kFps, false, tmp_); return; }
+    // nogi z animacji skoku, rozciągniętej na przysiad, lot i podnoszenie się
+    const float t = specialTime_;
+    const float jump = t < leapTakeoff_ ? kJumpTakeoff * t / leapTakeoff_
+                     : t < leapLand_ ? Lerp(kJumpTakeoff, kJumpLand, (t - leapTakeoff_) / (leapLand_ - leapTakeoff_))
+                                     : Lerp(kJumpLand, Seconds(Jump), Saturate((t - leapLand_) / kLeapRecover));
+    lib_.Sample(anim_[Jump], jump * kFps, false, tmp_);
+}
+
+// Każde ogłuszenie od dazeFrom w górę, skądkolwiek przyszło. Trwa do końca ogłuszenia, także gdy cios je skróci
+void Player::UpdateDaze(float dt)
+{
+    if (stun_ > 0.0f && stun_ >= dazeFrom) {
+        if (!dazed_ && dazeW_ <= 0.0f) dazeTime_ = 0.0f;
+        dazed_ = true;
+    }
+    if (stun_ <= dt || !alive_) dazed_ = false;
+    dazeTime_ += dt;
+    dazeW_ = Approach(dazeW_, IsDazed() ? 1.0f : 0.0f, dt / (IsDazed() ? kDazeIn : kDazeOut));
+}
+
+// Tułów z głową i rękami zatacza małe koło i lekko opada do przodu, stopy stoją
+void Player::ApplyDazePose()
+{
+    if (dazeW_ <= 0.0f || bodyBone_ < 0) return;
+    const float a = dazeSway * DEG2RAD * Smooth(dazeW_), t = dazeTime_ * kSwayRate;
+    RotateTorso(QuaternionMultiply(QuaternionFromAxisAngle({0.0f, 0.0f, 1.0f}, a * std::sin(t)),
+                                   QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, a * (0.4f + 0.6f * std::cos(t)))));
+}
+
+void Player::DrawDazeStars() const
+{
+    if (dazeW_ <= 0.0f || !alive_ || bodyBone_ < 0) return;
+    const Transform& bind = model_.skeleton.bindPose[bodyBone_];
+    const Transform& now = global_[bodyBone_];
+    const Quaternion turn = QuaternionMultiply(now.rotation, QuaternionInvert(bind.rotation));
+    const Vector3 at = Vector3Add(now.translation, Vector3RotateByQuaternion(Vector3Subtract(crown_, bind.translation), turn));
+    const Vector3 up = Vector3RotateByQuaternion(Vector3RotateByQuaternion({0.0f, 1.0f, 0.0f}, turn), QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, yaw_));
+    dazestars::Draw(Vector3Transform(at, WorldMatrix()), up, crownRadius_ * modelScale, dazeTime_, Smooth(dazeW_));
 }
 
 void Player::BuildPose(float dt)
@@ -1490,7 +1696,7 @@ void Player::BuildPose(float dt)
         specialW_ = Approach(specialW_, 0.0f, dt / kSpecialFadeOut);
     }
     if (specialW_ > 0.0f) {
-        lib_.Sample(anim_[specialAnim_], specialTime_ * kFps, false, tmp_);
+        SampleSpecial();
         if (IsSpecial() && atkFadeIn_ < kSpecialFadeIn && fromPose_.size() == tmp_.size()) {
             tmp2_ = fromPose_;
             BlendPose(tmp2_, tmp_, atkFadeIn_ / kSpecialFadeIn);
@@ -1501,6 +1707,8 @@ void Player::BuildPose(float dt)
 
     // Biała broń w obu rękach: postawa, blok i zamachy zamiast tych z animacji
     ApplyTwoHandPose(dt);
+    ApplyThrowPose(dt);
+    ApplyDazePose();
     basePose_ = pose_;
 
     // 7) Luźne elementy (kości fiz_*)
@@ -1526,6 +1734,7 @@ void Player::BuildPose(float dt)
 void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float dt)
 {
     flash_ = std::fmax(0.0f, flash_ - dt);
+    UpdateDaze(dt);
     stun_ = std::fmax(0.0f, stun_ - dt);
     appear_ = std::fmax(0.0f, appear_ - dt);
 
@@ -1551,6 +1760,7 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     UpdateDodge(in, cam, dt);
     UpdateBlock(in, dt);
     UpdateAttack(in, cam, dt);
+    UpdateThrow(dt);
     UpdateGun(in, dt);
     UpdateJump(in, dt);
     UpdateLocomotion(in, cam, dt);
@@ -1629,4 +1839,5 @@ void Player::Draw() const
         a.transform = MatrixMultiply(weaponXf_, tilt);
         DrawModelEx(a, pos, {0.0f, 1.0f, 0.0f}, yaw_ * RAD2DEG, s, WHITE);
     }
+    DrawDazeStars();
 }
