@@ -719,15 +719,16 @@ int main()
 
     // Gracz: bohater (cebula w opasce i okularach) albo bohaterka, oboje startują z mieczem.
     // Bez pliku bohaterki jej miejsce zajmuje poprzednia cebula (cebula.glb).
-    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca i dwa górnicze (galowy i roboczy).
+    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca, dwa górnicze (galowy i roboczy) i strój Czarnych Górali.
     HeroRoster heroes;
     const HeroRoster::Files heroFiles = {{
         {FindAsset("assets/cebula_gracz.glb"), FindAsset("assets/cebula_gracz_swieta.glb"),
          FindAsset("assets/cebula_gracz_budowlaniec.glb"), FindAsset("assets/cebula_gracz_gornik_galowy.glb"),
-         FindAsset("assets/cebula_gracz_gornik.glb"), ""},
+         FindAsset("assets/cebula_gracz_gornik.glb"), FindAsset("assets/cebula_gracz_goral.glb"), ""},
         {FindAsset("assets/cebula_bohaterka.glb"), FindAsset("assets/cebula_bohaterka_swieta.glb"),
          FindAsset("assets/cebula_bohaterka_swieta_krotka.glb"), FindAsset("assets/cebula_bohaterka_budowlaniec.glb"),
-         FindAsset("assets/cebula_bohaterka_gornik_galowy.glb"), FindAsset("assets/cebula_bohaterka_gornik.glb")},
+         FindAsset("assets/cebula_bohaterka_gornik_galowy.glb"), FindAsset("assets/cebula_bohaterka_gornik.glb"),
+         FindAsset("assets/cebula_bohaterka_goralka.glb")},
     }};
     if (!heroes.Load(heroFiles,
                      FindAsset("assets/cebula.glb"), g.weapons.Find("miecz"), g.toon.Get()))

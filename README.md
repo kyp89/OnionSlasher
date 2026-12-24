@@ -11,6 +11,7 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `cebula_gracz_swieta.glb`, `cebula_bohaterka_swieta.glb`, `cebula_bohaterka_swieta_krotka.glb` | Christmas outfits: hero, heroine in a long and in a short dress (an outfit without its file is not offered) |
 | `cebula_gracz_budowlaniec.glb`, `cebula_bohaterka_budowlaniec.glb` | builder outfits for both characters |
 | `cebula_*_gornik_galowy.glb`, `cebula_*_gornik.glb` | miner outfits for both characters: gala (miners' orchestra) and work |
+| `cebula_gracz_goral.glb`, `cebula_bohaterka_goralka.glb` | folk costumes of the Black Highlanders (Czarni Górale) from the Poprad valley |
 | `cebula.glb` | previous onion, temporary model for the heroine |
 | `dynia.glb` | enemy variant: pumpkin + baseball bat |
 | `burak_reworked.glb` | enemy variant: beet + axe |
@@ -19,7 +20,7 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `burak_okularnik.glb` | enemy variant: big-bellied beet with square glasses + entrenching shovel |
 | `burak_zaspany.glb` | enemy variant: sleepy big-bellied beet + sword |
 | `butelka.glb` | the bottle thrown by enemies |
-| `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, pistol, rifle, shotgun, pickaxe, shovel, sledgehammer, and their settings |
+| `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, pistol, rifle, shotgun, pickaxe, shovel, sledgehammer, highlander axe (ciupaga), and their settings |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | sounds (all CC0), their volumes and the list of events |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | gamepad button icons (Kenney, CC0) and the choice of the set |
 | `muzyka/*.ogg` + `muzyka/muzyka.ini` | music, its volume and the track lists; credits in `muzyka/AUTORZY.txt` |
@@ -65,7 +66,7 @@ Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) 
 | Menu: settings, controls, start over, return to menu, quit | Esc | Options / Start |
 | Test info (show / hide) | F1 | – |
 
-The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, or a miner in gala or work clothes; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
+The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, or a Poprad valley highlander; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
 
 In the in-game menu (Esc) "Start over" restarts from the first fight with the same character, and "Return to menu" ends the run and goes back to the character screen. One run is the `Play` function in `src/main.cpp`: its state is local variables, so new ones reset by themselves.
 

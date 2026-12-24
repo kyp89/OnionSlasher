@@ -11,6 +11,7 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `cebula_gracz_swieta.glb`, `cebula_bohaterka_swieta.glb`, `cebula_bohaterka_swieta_krotka.glb` | stroje świąteczne: bohater, bohaterka w długiej i w krótkiej sukience (bez pliku stroju nie ma na ekranie wyboru) |
 | `cebula_gracz_budowlaniec.glb`, `cebula_bohaterka_budowlaniec.glb` | strój budowlańca obu postaci |
 | `cebula_*_gornik_galowy.glb`, `cebula_*_gornik.glb` | stroje górników obu postaci: galowy (orkiestra górnicza) i roboczy |
+| `cebula_gracz_goral.glb`, `cebula_bohaterka_goralka.glb` | stroje Czarnych Górali z okolic Piwnicznej |
 | `cebula.glb` | poprzednia cebula, model tymczasowy bohaterki |
 | `dynia.glb` | przeciwnik (wariant): dynia z kijem |
 | `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
@@ -19,7 +20,7 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `burak_okularnik.glb` | przeciwnik (wariant): brzuchaty burak w kwadratowych okularach, z saperką |
 | `burak_zaspany.glb` | przeciwnik (wariant): zaspany burak z brzuchem, z mieczem |
 | `butelka.glb` | butelka, którą rzucają przeciwnicy |
-| `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka, pistolet, karabin, strzelba, kilof, łopata, młot i ich ustawienia |
+| `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka, pistolet, karabin, strzelba, kilof, łopata, młot, ciupaga i ich ustawienia |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | dźwięki (wszystkie na licencji CC0), ich głośności i lista zdarzeń |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | obrazki przycisków pada (Kenney, CC0) i wybór zestawu |
 | `muzyka/*.ogg` + `muzyka/muzyka.ini` | muzyka, jej głośność i listy utworów; autorzy w `muzyka/AUTORZY.txt` |
@@ -61,7 +62,7 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Menu: ustawienia, sterowanie, gra od nowa, powrót do menu, wyjście | Esc | Options / Start |
 | Informacje do testowania (pokaż / ukryj) | F1 | – |
 
-Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca albo górnika: galowy lub roboczy; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, albo Czarnych Górali; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
 
 W menu w trakcie gry (Esc) „Zacznij od nowa” zaczyna od pierwszej walki tą samą postacią, na tej samej mapie, a „Powrót do menu” kończy rozgrywkę i wraca do wyboru postaci. Jedna rozgrywka to funkcja `Play` w `src/main.cpp`: jej stan to zmienne lokalne, więc nowe zmienne same się zerują.
 

@@ -19,7 +19,7 @@ struct HeroChoice {
 class HeroRoster {
 public:
     static constexpr int COUNT = 2;  // 0 bohater, 1 bohaterka (napisy: Strings::heroNames)
-    static constexpr int LOOKS = 6;  // najwyżej tyle wyglądów na postać, 0 = zwykły (napisy: Strings::lookNames)
+    static constexpr int LOOKS = 7;  // najwyżej tyle wyglądów na postać, 0 = zwykły (napisy: Strings::lookNames)
     using Files = std::array<std::array<std::string, LOOKS>, COUNT>;
 
     // files[postać][wygląd]: pełne ścieżki .glb. Gdy nie ma pliku zwykłego wyglądu, postać dostaje model

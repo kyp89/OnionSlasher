@@ -64,7 +64,7 @@ struct Strings {
     const char* chooseHero;
     const char* heroNames[2];      // kolejność jak w HeroRoster
     const char* heroPlaceholder;   // brak pliku modelu
-    const char* lookNames[2][6];   // [postać][wygląd], kolejność jak w HeroRoster
+    const char* lookNames[2][7];   // [postać][wygląd], kolejność jak w HeroRoster
     const char* heroHint;          // sterowanie na tym ekranie
 
     // Menu wyboru mapy

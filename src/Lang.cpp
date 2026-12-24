@@ -95,9 +95,9 @@ const Strings ENGLISH = {
     "Choose your character",
     {"Hero", "Heroine"},
     "temporary model",
-    {{"Classic outfit", "Christmas outfit", "Builder outfit", "Miner, gala", "Miner, work", ""},
+    {{"Classic outfit", "Christmas outfit", "Builder outfit", "Miner, gala", "Miner, work", "Poprad highlander", ""},
      {"Classic outfit", "Christmas, long dress", "Christmas, short dress", "Builder outfit", "Miner, gala",
-      "Miner, work"}},
+      "Miner, work", "Poprad highlander"}},
     "Left / right - character, up / down - outfit, Enter / {cross} / click - next",
 
     "Choose a map",
@@ -180,9 +180,9 @@ const Strings POLISH = {
     "Wybierz postac",
     {"Bohater", "Bohaterka"},
     "model tymczasowy",
-    {{"Stroj zwykly", "Stroj swiateczny", "Stroj budowlanca", "Gornik, galowy", "Gornik, roboczy", ""},
+    {{"Stroj zwykly", "Stroj swiateczny", "Stroj budowlanca", "Gornik, galowy", "Gornik, roboczy", "Czarny Goral", ""},
      {"Stroj zwykly", "Swiateczny, dluga", "Swiateczny, krotka", "Stroj budowlanca", "Gornik, galowy",
-      "Gornik, roboczy"}},
+      "Gornik, roboczy", "Czarna Goralka"}},
     "Lewo / prawo - postac, gora / dol - stroj, Enter / {cross} / klik - dalej",
 
     "Wybierz mape",
