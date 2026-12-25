@@ -17,7 +17,8 @@ struct GameSettings {
     float lockRange = 15.0f;         // maksymalna odległość locka (m)
     float playerRespawnDelay = 3.0f; // s po śmierci gracza
     float parryHitStop = 0.1f;       // s zatrzymania akcji po paradzie
-    float medkitChance = 50.0f;      // % szans, że pokonany przeciwnik upuści apteczkę
+    float roundHeal = 1.0f;          // część maks. życia odnawiana po rundzie
+    float medkitChance = 30.0f;      // % szans, że pokonany przeciwnik upuści apteczkę
     float medkitHeal = 0.4f;         // część maks. życia, którą oddaje apteczka
     float fightsPerExtra = 3.0f;     // co ile walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)
     float maxEnemies = 6.0f;         // najwyżej tylu naraz (i nie więcej niż różnych wyglądów)

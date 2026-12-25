@@ -50,6 +50,7 @@ struct Strings {
     const char* missed;
     const char* focusLossFmt;      // %d
     const char* medkitFmt;         // %d
+    const char* roundHealed;       // życie po rundzie
     const char* fullHealth;        // apteczka przy pełnym życiu
     const char* dummyLabelFmt;     // %d
 

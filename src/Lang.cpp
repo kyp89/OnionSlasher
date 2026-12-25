@@ -83,6 +83,7 @@ const Strings ENGLISH = {
     "MISS!",
     "-%d focus",
     "+%d%% HP",
+    "Health restored",
     "Full health",
     "DUMMY   defeated: %d",
 
@@ -184,6 +185,7 @@ const Strings POLISH = {
     "PUDLO!",
     "-%d skupienia",
     "+%d%% zycia",
+    "Zycie odnowione",
     "Pelne zycie",
     "MANEKIN   zabity: %d",
 

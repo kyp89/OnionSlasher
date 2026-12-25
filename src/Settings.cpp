@@ -69,6 +69,7 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
     add("gwiazdki_kiwanie",      &p.dazeSway,         "stopnie, o tyle kiwa się ogłuszona postać (0 = stoi prosto)");
     add("bufor_ataku",           &p.attackBufferTime, "s: atak wciśnięty w ogłuszeniu wykona się po nim");
     add("czas_podniesienia_bloku",&p.blockRaiseTime,  "s");
+    add("obrona_pierwsza",       &p.defenseFirst,     "1 = blok i unik przerywają własny cios, odbicie i skok, 0 = czekają na ich koniec");
     add("skala_siekiery",        &p.axeScale,         "powiększenie siekiery względem modelu");
     add("parada_okno",           &p.parryWindow,      "s od wciśnięcia bloku, w których trafienie = parada");
     add("parada_ogluszenie",     &p.parryStun,        "s ogłuszenia atakującego po sparowaniu");
@@ -198,6 +199,7 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     g("zasieg_locka",     &game.lockRange,          "m");
     g("odrodzenie_gracza",&game.playerRespawnDelay, "s po śmierci gracza");
     g("parada_zatrzymanie",&game.parryHitStop,      "s zatrzymania akcji po paradzie (efekt)");
+    g("runda_leczenie",   &game.roundHeal,          "część maks. życia odnawiana po rundzie (1 = całe, 0 = nic)");
     g("apteczka_szansa",  &game.medkitChance,       "% szans, że pokonany przeciwnik upuści apteczkę");
     g("apteczka_leczenie",&game.medkitHeal,         "część maks. życia, którą oddaje apteczka (0.4 = 40%)");
     g("walki_na_dodatkowego",&game.fightsPerExtra,  "co tyle walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)");

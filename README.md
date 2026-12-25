@@ -113,11 +113,22 @@ A round means defeating the whole pool of enemies. Each one gives a skill point 
 
 Numbers, path length and the number of segments: section `[umiejetnosci]`. Code: rules and bonuses in `Skills.hpp/.cpp`, the window in `SkillMenu.hpp/.cpp`.
 
-### Medkits
+### Health and medkits
 
-A defeated enemy no longer heals the player or raises max health. It has a 50% chance to drop a medkit, which restores 40% of max health. Walk over it to pick it up. At full health it stays on the ground for later.
+A defeated enemy no longer heals the player or raises max health. It has a 30% chance to drop a medkit, which restores 40% of max health. Walk over it to pick it up. At full health it stays on the ground for later. After a round (the whole pool defeated) health is fully restored.
 
-- Numbers: `apteczka_szansa` and `apteczka_leczenie` in `[gra]`. Code: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
+- Numbers: `apteczka_szansa`, `apteczka_leczenie` and `runda_leczenie` in `[gra]`. Code: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
+
+### Block and dodge priority
+
+The player's block and dodge start at once instead of waiting for the current animation. They interrupt an attack at any moment, a lunge, a kick, and the recoil after hitting an enemy's block. An interrupted attack deals no damage and its stamina is not refunded.
+
+- Blocking also works while jumping. After a dodge or roll the guard goes up as soon as the character stops moving.
+- A dodge pressed up to 0.25 s too early (after a hit, during another dodge, in the air) happens as soon as it can.
+- A raised guard stops hits from every side in front, also when two enemies strike at once.
+- Staggers caused by the enemy stay: after a hit, a parried attack or a guard break you have to wait.
+- After recoil a new attack is still possible only after 0.4 s.
+- `obrona_pierwsza` in `ustawienia.ini`: 1 in `[gracz]`, 0 in `[przeciwnik]` (enemies unchanged). Code: `Player::defenseFirst`.
 
 ### Lunge and kick
 

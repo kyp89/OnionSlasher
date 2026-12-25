@@ -527,11 +527,15 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         }
         ammoFight = pool.Fight();
         ammoRefilled = roundOver;
-        // Każda runda daje punkty umiejętności, raz (także gdy następna pula zdążyła się już pojawić)
+        // Każda runda odnawia życie i daje punkty umiejętności, raz (także gdy następna pula zdążyła się już pojawić)
         const int roundsWon = pool.Fight() - (roundOver ? 0 : 1);
         if (roundsWon > skillRounds) {
             const int points = (roundsWon - skillRounds) * (int)std::lround(game.skills.pointsPerRound);
             skillRounds = roundsWon;
+            if (player.IsAlive() && player.Hp() < player.maxHp && game.roundHeal > 0.0f) {
+                player.Heal(player.maxHp * game.roundHeal);
+                fx.Add(Vector3Add(player.Position(), {0.0f, 2.05f, 0.0f}), Tr().roundHealed, GREEN, 28);
+            }
             if (points > 0) {
                 skills.AddPoints(points);
                 skillsWait = 1.5f;  // najpierw widać upadek ostatniego przeciwnika

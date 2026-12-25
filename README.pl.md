@@ -117,11 +117,22 @@ Runda to pokonanie całej puli przeciwników. Każda daje punkt umiejętności i
 
 Liczby, długość ścieżki i liczba segmentów: sekcja `[umiejetnosci]`. Kod: zasady i bonusy w `Skills.hpp/.cpp`, okno w `SkillMenu.hpp/.cpp`.
 
-### Apteczki
+### Życie i apteczki
 
-Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szansą 50% upuszcza apteczkę, która oddaje 40% maks. życia. Podnosi się ją, wchodząc na nią. Przy pełnym życiu zostaje na ziemi na później.
+Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szansą 30% upuszcza apteczkę, która oddaje 40% maks. życia. Podnosi się ją, wchodząc na nią. Przy pełnym życiu zostaje na ziemi na później. Po rundzie (cała pula pokonana) życie odnawia się do pełna.
 
-- Liczby: `apteczka_szansa` i `apteczka_leczenie` w `[gra]`. Kod: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
+- Liczby: `apteczka_szansa`, `apteczka_leczenie` i `runda_leczenie` w `[gra]`. Kod: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
+
+### Pierwszeństwo bloku i uniku
+
+Blok i unik gracza działają od razu, bez czekania na koniec własnej animacji. Przerywają cios w każdej chwili, wypad, kopnięcie i odbicie ciosu od bloku przeciwnika. Przerwany cios nie rani, a jego stamina nie wraca.
+
+- Blok działa też w skoku. Po uniku i przewrocie podnosi się, gdy tylko postać przestanie się przesuwać.
+- Unik wciśnięty do 0,25 s za wcześnie (po trafieniu, w trakcie innego uniku, w locie) wykona się, gdy tylko będzie można.
+- Podniesiony blok zatrzymuje ciosy ze wszystkich stron z przodu, także gdy dwóch przeciwników bije naraz.
+- Ogłuszenia od przeciwnika zostają: po trafieniu, sparowanym ciosie i przełamaniu bloku trzeba poczekać.
+- Po odbiciu od bloku nowy cios jest możliwy dopiero po 0,4 s, jak wcześniej.
+- `obrona_pierwsza` w `ustawienia.ini`: 1 w `[gracz]`, 0 w `[przeciwnik]` (przeciwnicy bez zmian). Kod: `Player::defenseFirst`.
 
 ### Wypad i kopnięcie
 

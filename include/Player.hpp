@@ -100,6 +100,9 @@ public:
     float hitStun      = 0.25f;  // s ogłuszenia po zwykłym trafieniu (0 = brak)
     float attackBufferTime = 0.35f;  // atak wciśnięty w trakcie ogłuszenia wykona się zaraz po nim
     float blockRaiseTime = 0.06f;    // s na podniesienie bloku
+    // 1 = blok i unik mają pierwszeństwo przed własnymi animacjami (gracz): przerywają cios w każdej chwili, wypad,
+    // kopnięcie, odbicie od bloku i skok. Ogłuszenia od przeciwnika (trafienie, parada, przełamanie) zostają. 0 = po staremu
+    float defenseFirst = 0.0f;
     float axeScale     = 1.5f;   // powiększenie broni w grze (wokół chwytu)
     float appearTime   = 0.8f;   // s wyłaniania się spod ziemi po odrodzeniu (0 = od razu)
 
@@ -212,7 +215,7 @@ public:
     {
         return (weapon_ ? weapon_->focus : 1.0f) * (GripBonus() ? grip.focus : 1.0f) * (attackWeak_ ? exhaustedFocus : 1.0f);
     }
-    bool IsStunned() const { return stun_ > 0.0f; }
+    bool IsStunned() const { return stun_ > 0.0f || recoil_ > 0.0f; }
     bool IsDazed() const { return dazed_ && alive_; }  // długie ogłuszenie, z gwiazdkami
     bool IsAlive() const { return alive_; }
     float Hp() const { return hp_; }
@@ -293,6 +296,8 @@ private:
     // unik
     bool dodging_ = false;
     float dodgeTime_ = 0.0f;
+    float dodgeBuffer_ = 0.0f;    // s, przez które wciśnięty unik czeka na koniec ogłuszenia, uniku albo lotu
+    Vector2 dodgeMove_{0, 0};     // kierunek z chwili wciśnięcia
     Vector3 dodgeDir_{0, 0, 0};
     A dodgeAnim_ = DodgeB;
     bool arcDodge_ = false;       // unik po okręgu (przy locku)
@@ -386,6 +391,9 @@ private:
     float specialW_ = 0.0f;         // waga pozy (gaśnie płynnie także po przerwaniu ciosu)
     float specialTime_ = 0.0f;
     void SampleSpecial();           // poza ciosu specialAnim_ w chwili specialTime_ do tmp_
+    LocalPose cutPose_;             // poza z chwili przerwania ruchu blokiem albo unikiem, szybko gaśnie
+    float cutFade_ = 0.0f;
+    void CutPose();
     LocalPose basePose_, fromPose_; // ostatnia poza bez fizyki i poza z chwili startu ciosu
 
     // doskok (czasy w s ciosu, liczone od początku przysiadu)
@@ -409,6 +417,7 @@ private:
     int blockHint_ = 3;             // podpowiedź z zewnątrz (kierunek ciosu przeciwnika)
     int blockDir_ = 3;              // 0 lewa, 1 lewa góra, 2 prawa, 3 prawa góra
     bool blockInputPrev_ = false;
+    bool blockButtonPrev_ = false;
     float blockHeld_ = 99.0f;       // s od wciśnięcia bloku
     float sinceBlockRelease_ = 99.0f;
     bool parryEligible_ = false;    // to wciśnięcie może dać paradę
@@ -419,6 +428,7 @@ private:
     float deathTime_ = 0.0f;
     float appear_ = 0.0f;  // s do końca wyłaniania się spod ziemi
     float stun_ = 0.0f;   // s, ogłuszenie po trafieniu / odbiciu
+    float recoil_ = 0.0f; // s, odbicie własnego ciosu od bloku (defenseFirst): można blokować i unikać, ale nie atakować
     float flash_ = 0.0f;  // s, czerwony błysk
 
     // długie ogłuszenie: gwiazdki i kiwanie się

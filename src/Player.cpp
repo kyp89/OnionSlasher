@@ -44,6 +44,8 @@ constexpr float kStarHeight = 0.95f;       // gwiazdki ogłuszenia: 0 = barki, 1
 constexpr float kStarWidth = 0.75f;        // wysokość, na której mierzona jest szerokość głowy
 constexpr float kStarGap = 0.12f;          // m od głowy
 constexpr float kDazeIn = 0.12f, kDazeOut = 0.2f;  // s pojawiania się i znikania
+constexpr float kDodgeBuffer = 0.25f;      // s, tyle wciśnięty unik czeka, aż będzie można go zrobić
+constexpr float kCutFade = 0.08f;          // s przejścia z przerwanego ruchu do bloku albo uniku
 constexpr float kRollFadeIn = 0.08f, kRollFadeOut = 0.15f;
 
 const char* kNames[] = {
@@ -427,9 +429,13 @@ void Player::EvadeVelocity(float v)
 
 void Player::UpdateDodge(const InputState& in, const ThirdPersonCamera& cam, float dt)
 {
-    // wypadu ani kopnięcia nie da się przerwać unikiem przed końcem fazy trafienia
-    const bool committed = IsSpecial() && atkTime_ <= atk_.hitEnd;
-    if (in.dodge && grounded_ && !jumping_ && !IsDodging() && !committed) {
+    // bez defenseFirst wypadu ani kopnięcia nie da się przerwać unikiem przed końcem fazy trafienia
+    const bool first = defenseFirst > 0.0f, special = IsSpecial();
+    const bool committed = !first && special && atkTime_ <= atk_.hitEnd;
+    if (in.dodge && grounded_ && (first || !jumping_) && !IsDodging() && !committed) {
+        if (first && attacking_) CutPose();
+        dodgeBuffer_ = 0.0f;
+        jumping_ = false;  // przysiad przed skokiem albo lądowanie
         SpendOnAttack(dodgeCost, dodgeWeak_);  // jak przy ciosie: na resztce staminy unik jest pełny, w wycieńczeniu krótszy
         static const A kAnims[4] = {DodgeF, DodgeB, DodgeL, DodgeR};
         const int side = EvadeDirection(in.move, cam, dodgeDir_);
@@ -440,7 +446,8 @@ void Player::UpdateDodge(const InputState& in, const ThirdPersonCamera& cam, flo
         sinceDodge_ = 0.0f;
         dodgeStart_ = position_;
         // atak wciśnięty tuż przed unikiem (albo trzymany) razem z unikiem w przód = wypad
-        if (side == 0 && (sinceAttackPress_ <= lungeWindow || in.attackHeld) && TryLunge()) return;
+        // (unik, który przerwał poprzedni wypad, zostaje unikiem)
+        if (side == 0 && !special && (sinceAttackPress_ <= lungeWindow || in.attackHeld) && TryLunge()) return;
         soundEvents_ |= SndDodge;
         attacking_ = false;  // unik przerywa atak
         comboQueued_ = false;
@@ -484,6 +491,7 @@ void Player::UpdateRoll(const InputState& in, const ThirdPersonCamera& cam, floa
             soundEvents_ |= SndRoll;
             rollTime_ = 0.0f;
             sinceDodge_ = 99.0f;
+            dodgeBuffer_ = 0.0f;
             dodging_ = attacking_ = comboQueued_ = false;
         }
     }
@@ -617,7 +625,7 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
     swingStarted_ = false;
 
     // trzymany blok + atak = kopnięcie (postacie bez tej animacji nie atakują z bloku)
-    if (in.attack && blocking_ && grounded_ && anim_[Kick] >= 0) StartKick(cam);
+    if (in.attack && blocking_ && grounded_ && !jumping_ && anim_[Kick] >= 0) StartKick(cam);
     else if (HasGun()) {}  // strzały: UpdateGun
     else if (in.attack && !jumping_ && !IsDodging() && !blocking_) {
         if (!attacking_) {
@@ -686,10 +694,24 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
 void Player::UpdateBlock(const InputState& in, float dt)
 {
     // przycisk trzeba trzymać; która poza bloku - dobierane automatycznie (SetBlockHint)
-    // blok przerywa końcówkę własnego ataku (po fazie zadawania obrażeń)
-    if (in.block && attacking_ && !IsSpecial() && atkTime_ > atk_.hitEnd) { attacking_ = false; comboQueued_ = false; }
+    // blok przerywa własny atak: gracza w każdej chwili (defenseFirst), przeciwnika po fazie zadawania obrażeń.
+    // Wypad i kopnięcie przerywa tylko nowe wciśnięcie, bo kopie się z trzymanego bloku
+    const bool first = defenseFirst > 0.0f;
+    const bool pressed = in.block && !blockButtonPrev_;
+    blockButtonPrev_ = in.block;
+    if (in.block && attacking_ && (IsSpecial() ? first && pressed : first || atkTime_ > atk_.hitEnd)) {
+        if (first) CutPose();
+        if (IsSpecial() && grounded_) position_.y = 0.0f;  // reszta doskoku z uniku
+        attacking_ = false;
+        comboQueued_ = false;
+    }
+    // unik i przewrót: blok wchodzi, gdy postać skończy się przesuwać, nie czeka na resztę animacji
+    if (first && in.block && ((dodging_ && dodgeTime_ > kDodgeMoveEnd) || (rolling_ && rollTime_ >= kRollMoveEnd))) {
+        CutPose();
+        dodging_ = rolling_ = false;
+    }
     if (!in.block) kickedFromBlock_ = false;
-    blocking_ = in.block && !attacking_ && !IsDodging() && !jumping_;
+    blocking_ = in.block && !attacking_ && !IsDodging() && (first || !jumping_);
     if (blocking_) blockDir_ = blockHint_;
 
     // Parada: liczy się czas od wciśnięcia; ciągłe klikanie blokuje paradę na parryLockout
@@ -703,6 +725,12 @@ void Player::UpdateBlock(const InputState& in, float dt)
     blockInputPrev_ = blocking_;
     const float step = dt / blockRaiseTime;
     for (int i = 0; i < 4; ++i) blockW_[i] = Approach(blockW_[i], (blocking_ && i == blockDir_) ? 1.0f : 0.0f, step);
+}
+
+void Player::CutPose()
+{
+    cutPose_ = basePose_;
+    cutFade_ = kCutFade;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -822,7 +850,9 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
     }
 
     bool guardBroken = false;
-    if (blocking_ && facing && !pierced && blockW_[dir] > 0.3f) {
+    // gracz nie wybiera strony bloku, więc podniesiony blok zatrzymuje też drugi cios, z innej strony niż ten najbliższy
+    const float raised = defenseFirst > 0.0f ? blockW_[0] + blockW_[1] + blockW_[2] + blockW_[3] : blockW_[dir];
+    if (blocking_ && facing && !pierced && raised > 0.3f) {
         const bool lucky = breakChance > 0.0f && GetRandomValue(0, 9999) < (int)(breakChance * 10000.0f);
         if (!lucky && Spend(blockHitCost)) {
             velocity_.x -= toAttacker.x * 1.5f;  // lekkie odepchnięcie
@@ -915,7 +945,7 @@ void Player::OnAttackBlocked()
 {
     attacking_ = false;  // cios odbity -> krótkie ogłuszenie atakującego
     comboQueued_ = false;
-    stun_ = 0.4f;
+    (defenseFirst > 0.0f ? recoil_ : stun_) = 0.4f;
 }
 
 void Player::OnSettingsChanged(bool reset)
@@ -959,7 +989,7 @@ void Player::Respawn(Vector3 position, float yaw)
     deathTime_ = 0.0f;
     appear_ = appearTime;
     if (appearTime > 0.0f) soundEvents_ |= SndAppear;
-    stun_ = flash_ = dazeW_ = 0.0f;
+    stun_ = recoil_ = dodgeBuffer_ = cutFade_ = flash_ = dazeW_ = 0.0f;
     dazed_ = false;
     attacking_ = jumping_ = dodging_ = rolling_ = blocking_ = false;
     throwTime_ = -1.0f;
@@ -1722,6 +1752,10 @@ void Player::BuildPose(float dt)
     ApplyTwoHandPose(dt);
     ApplyThrowPose(dt);
     ApplyDazePose();
+    if (cutFade_ > 0.0f && cutPose_.size() == pose_.size()) {
+        cutFade_ = std::fmax(0.0f, cutFade_ - dt);
+        BlendPose(pose_, cutPose_, cutFade_ / kCutFade);
+    }
     basePose_ = pose_;
 
     // 7) Luźne elementy (kości fiz_*)
@@ -1749,6 +1783,7 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     flash_ = std::fmax(0.0f, flash_ - dt);
     UpdateDaze(dt);
     stun_ = std::fmax(0.0f, stun_ - dt);
+    recoil_ = std::fmax(0.0f, recoil_ - dt);
     appear_ = std::fmax(0.0f, appear_ - dt);
 
     UpdateStamina(dt);
@@ -1757,14 +1792,26 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     InputState in = rawIn;
     attackBuffer_ = std::fmax(0.0f, attackBuffer_ - dt);
     reloadBuffer_ = rawIn.reload ? 0.6f : std::fmax(0.0f, reloadBuffer_ - dt);
-    if (alive_ && stun_ > 0.0f && rawIn.attack) attackBuffer_ = attackBufferTime;  // zapamiętaj atak z ogłuszenia
+    if (alive_ && IsStunned() && rawIn.attack) attackBuffer_ = attackBufferTime;  // zapamiętaj atak z ogłuszenia
     if (!alive_ || stun_ > 0.0f || appear_ > 0.0f) in = InputState{};
+    else if (recoil_ > 0.0f) {  // cios odbity od bloku: bronić się można od razu, reszta czeka
+        if (!in.block && !in.dodge && dodgeBuffer_ <= 0.0f) in = InputState{};
+        in.attack = in.attackHeld = in.jump = false;
+    }
     else if (attackBuffer_ > 0.0f && !attacking_) { in.attack = true; attackBuffer_ = 0.0f; }
     if (!alive_) {
         if (deathTime_ < kBodyFall && deathTime_ + dt >= kBodyFall) soundEvents_ |= SndFall;
         deathTime_ += dt;
         velocity_.x *= 0.9f;
         velocity_.z *= 0.9f;
+    }
+
+    // Unik wciśnięty, gdy akurat nie można go zrobić, nie przepada
+    dodgeBuffer_ = std::fmax(0.0f, dodgeBuffer_ - dt);
+    if (defenseFirst > 0.0f && rawIn.dodge && alive_) { dodgeBuffer_ = kDodgeBuffer; dodgeMove_ = rawIn.move; }
+    if (dodgeBuffer_ > 0.0f && !rawIn.dodge && alive_ && stun_ <= 0.0f && appear_ <= 0.0f && grounded_ && !IsDodging()) {
+        in.dodge = true;
+        if (Vector2Length(in.move) <= 0.2f) in.move = dodgeMove_;
     }
 
     sinceAttackPress_ = in.attack ? 0.0f : sinceAttackPress_ + dt;
