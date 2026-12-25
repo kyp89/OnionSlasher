@@ -112,8 +112,8 @@ Shooting::Shot Shooting::Fire(Player& player, EnemyPool& pool, const GameMap& ma
         trails_.push_back({muzzle, end, 0.0f});
     }
     if (hits == 0) return shot;
-    if (body->IsDodging()) { shot.dodged = true; return shot; }
-    shot.result = body->ReceiveShot(player.Position(), gun->damage * (float)hits / (float)pellets, gun->shotStun);
+    if (body->IsEvading()) { shot.dodged = true; return shot; }
+    shot.result = body->ReceiveShot(player.Position(), gun->damage * player.damageBuff * (float)hits / (float)pellets, gun->shotStun);
     return shot;
 }
 

@@ -1,0 +1,287 @@
+#include "SkillMenu.hpp"
+
+#include "Audio.hpp"
+#include "ButtonIcons.hpp"
+#include "Lang.hpp"
+#include "MenuUi.hpp"
+#include "Music.hpp"
+#include "Platform.hpp"
+#include "Ui.hpp"
+
+#include <raylib.h>
+#include <raymath.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+
+namespace {
+
+using State = SkillTree::State;
+
+constexpr Color COLORS[SKILL_COUNT] = {{230, 75, 65, 255}, {175, 120, 255, 255}, {240, 200, 40, 255}, {70, 205, 90, 255}};
+constexpr float COLUMN_GAP = 198.0f, LEVEL_GAP = 68.0f;
+constexpr float FAN = 96.0f;                         // od węzła do pierwszego poziomu i od ostatniego do węzła
+constexpr float NODE_R = 25.0f, HUB_R = 46.0f, START_R = 20.0f;
+constexpr float TREE_W = 850.0f, PANEL_W = 390.0f;
+constexpr float MARGIN = 60.0f;                      // nad początkiem i pod końcem drzewka
+
+float Left() { return ((float)ui::Width() - TREE_W - PANEL_W) * 0.5f; }
+float SegmentHeight(const SkillTree& t) { return 2.0f * FAN + (float)(t.Levels() - 1) * LEVEL_GAP; }
+
+// Położenie na ekranie; y drzewka liczy się od punktu startowego
+Vector2 Place(const SkillTree& t, const SkillNode& n, float scroll)
+{
+    const float x = Left() + TREE_W * 0.5f, y = (float)n.segment * SegmentHeight(t) - scroll;
+    if (n.IsHub()) return {x, y + SegmentHeight(t)};
+    return {x + ((float)n.path - (SKILL_COUNT - 1) * 0.5f) * COLUMN_GAP, y + FAN + (float)n.level * LEVEL_GAP};
+}
+
+float Radius(const SkillNode& n) { return n.IsHub() ? HUB_R : NODE_R; }
+
+float ClampScroll(const SkillTree& t, float scroll)
+{
+    const float last = (float)t.Segments() * SegmentHeight(t) + HUB_R + MARGIN - (float)ui::Height();
+    return Clamp(scroll, -MARGIN, std::max(-MARGIN, last));
+}
+
+float ScrollTo(const SkillTree& t, const SkillNode& n) { return ClampScroll(t, Place(t, n, 0.0f).y - (float)ui::Height() * 0.5f); }
+
+template <class F> void ForEachNode(const SkillTree& t, F f)
+{
+    for (int s = 0; s < t.Segments(); ++s) {
+        for (int p = 0; p < SKILL_COUNT; ++p) for (int l = 0; l < t.Levels(); ++l) f(SkillNode{s, p, l});
+        f(SkillNode{s, SkillNode::HUB, 0});
+    }
+}
+
+bool Unlocked(State s) { return s == State::Available || s == State::NoPoints; }
+
+// Zaznaczenie na początek: węzeł, a jak go nie ma, następny punkt jak najniżej w drzewku
+SkillNode FirstChoice(const SkillTree& t)
+{
+    SkillNode best;
+    ForEachNode(t, [&](const SkillNode& n) {
+        if (Unlocked(t.StateOf(n)) && (n.segment > best.segment || n.IsHub() || !Unlocked(t.StateOf(best)))) best = n;
+    });
+    return best;
+}
+
+// column: ścieżka, do której wraca się z węzła
+void Move(const SkillTree& t, SkillNode& n, int& column, const menu::Keys& k)
+{
+    if (!n.IsHub()) {
+        if (k.left) n.path = (n.path + SKILL_COUNT - 1) % SKILL_COUNT;
+        if (k.right) n.path = (n.path + 1) % SKILL_COUNT;
+        column = n.path;
+        if (k.up && n.level > 0) --n.level;
+        else if (k.up && n.segment > 0) n = {n.segment - 1, SkillNode::HUB, 0};
+        else if (k.down && n.level < t.Levels() - 1) ++n.level;
+        else if (k.down) n = {n.segment, SkillNode::HUB, 0};
+    } else if (k.up) {
+        n = {n.segment, column, t.Levels() - 1};
+    } else if (k.down && n.segment < t.Segments() - 1) {
+        n = {n.segment + 1, column, 0};
+    }
+}
+
+std::string BonusText(Skill skill, float value)
+{
+    const bool percent = skill == Skill::Damage || skill == Skill::AttackSpeed;
+    return TextFormat("+%g%s", value, percent ? "%" : "");
+}
+
+void DrawCenteredAt(const char* text, float x, float y, int size, Color c)
+{
+    DrawText(text, (int)(x - (float)MeasureText(text, size) * 0.5f), (int)(y - (float)size * 0.5f), size, c);
+}
+
+void DrawEdge(Vector2 a, Vector2 b, bool taken, Color c)
+{
+    DrawLineEx(a, b, taken ? 6.0f : 3.0f, taken ? c : Color{95, 105, 95, 255});
+}
+
+void DrawEdges(const SkillTree& t, float scroll)
+{
+    for (int s = 0; s < t.Segments(); ++s) {
+        const Vector2 top = s == 0 ? Vector2{Left() + TREE_W * 0.5f, -scroll} : Place(t, {s - 1, SkillNode::HUB, 0}, scroll);
+        const SkillNode hub{s, SkillNode::HUB, 0};
+        for (int p = 0; p < SKILL_COUNT; ++p) {
+            Vector2 from = top;
+            for (int l = 0; l < t.Levels(); ++l) {
+                const Vector2 to = Place(t, {s, p, l}, scroll);
+                DrawEdge(from, to, t.StateOf({s, p, l}) == State::Taken, COLORS[p]);
+                from = to;
+            }
+            DrawEdge(from, Place(t, hub, scroll), t.StateOf(hub) == State::Taken && t.StateOf({s, p, t.Levels() - 1}) == State::Taken, COLORS[p]);
+        }
+    }
+}
+
+void DrawNode(const SkillTree& t, const SkillNode& n, float scroll, bool selected)
+{
+    const Vector2 at = Place(t, n, scroll);
+    const float r = Radius(n);
+    if (at.y < -r - 10.0f || at.y > (float)ui::Height() + r + 10.0f) return;
+    const State state = t.StateOf(n);
+    const bool taken = state == State::Taken, open = Unlocked(state);
+    const Color color = n.IsHub() ? menu::ACCENT : COLORS[n.path];
+    const Color dark = {30, 38, 30, 255};
+
+    if (state == State::Available)  // pulsuje: można kupić
+        DrawCircleV(at, r + 7.0f + 2.5f * std::sin((float)GetTime() * 5.0f), Fade(color, 0.35f));
+    DrawCircleV(at, r, taken || open ? color : Color{95, 105, 95, 255});
+    DrawCircleV(at, r - (n.IsHub() ? 5.0f : 3.0f), taken && !n.IsHub() ? color : dark);
+    if (n.IsHub() && taken) DrawCircleV(at, r - 5.0f, Color{105, 80, 15, 255});
+    if (selected) DrawRing(at, r + 5.0f, r + 9.0f, 0.0f, 360.0f, 48, WHITE);
+
+    if (n.IsHub()) {  // cztery bonusy w kolorach ścieżek, w tej samej kolejności
+        for (int i = 0; i < SKILL_COUNT; ++i) {
+            const std::string text = BonusText((Skill)i, t.NodeBonus(n, (Skill)i));
+            DrawCenteredAt(text.c_str(), at.x + (i % 2 ? 19.0f : -18.0f), at.y + (i / 2 ? 11.0f : -10.0f), 16,
+                           taken || open ? COLORS[i] : Fade(COLORS[i], 0.6f));
+        }
+        return;
+    }
+    const std::string text = BonusText((Skill)n.path, t.NodeBonus(n, (Skill)n.path));
+    DrawCenteredAt(text.c_str(), at.x, at.y + 1.0f, 18, taken ? dark : open ? WHITE : GRAY);
+    if (n.level > 0) return;
+    // nazwa ścieżki po zewnętrznej stronie, z dala od linii do węzła
+    const char* name = Tr().skillNames[n.path];
+    const int x = n.path < SKILL_COUNT / 2 ? (int)(at.x - r - 9.0f) - MeasureText(name, 16) : (int)(at.x + r + 9.0f);
+    DrawText(name, x, (int)at.y + 2, 16, taken || open ? color : GRAY);
+}
+
+const char* Describe(const SkillTree& t, State state)
+{
+    const Strings& s = Tr();
+    switch (state) {
+        case State::Taken:         return s.skillTaken;
+        case State::Available:     return s.skillAvailable;
+        case State::NoPoints:      return s.skillNoPoints;
+        case State::NeedsPrevious: return s.skillNeedsPrevious;
+        case State::NeedsHub:      return s.skillNeedsHub;
+        default:                   return TextFormat(s.skillNeedsPathFmt, t.Levels());
+    }
+}
+
+Rectangle Panel() { return {Left() + TREE_W, 24.0f, PANEL_W - 14.0f, (float)ui::Height() - 48.0f}; }
+Rectangle CloseButton()
+{
+    const Rectangle p = Panel();
+    return {p.x + 20.0f, p.y + p.height - 66.0f, p.width - 40.0f, 46.0f};
+}
+
+void DrawPanel(const SkillTree& t, const SkillNode& selected)
+{
+    const Strings& s = Tr();
+    const Rectangle p = Panel();
+    DrawRectangleRec(p, Color{22, 30, 22, 235});
+    DrawRectangleLinesEx(p, 2.0f, Fade(WHITE, 0.25f));
+    const int x = (int)p.x + 20, right = (int)(p.x + p.width) - 20;
+    int y = (int)p.y + 20;
+    DrawText(s.skills, x, y, 32, menu::ACCENT);
+    y += 48;
+    DrawText(TextFormat(s.skillPointsFmt, t.Points()), x, y, 22, t.Points() > 0 ? WHITE : GRAY);
+    y += 48;
+
+    const auto row = [&](Skill skill, float bonus) {
+        const std::string text = BonusText(skill, bonus);
+        DrawText(s.skillNames[(int)skill], x, y, 20, LIGHTGRAY);
+        DrawText(text.c_str(), right - MeasureText(text.c_str(), 20), y, 20, COLORS[(int)skill]);
+        y += 28;
+    };
+    DrawText(s.skillTotal, x, y, 18, GRAY);
+    y += 28;
+    for (int i = 0; i < SKILL_COUNT; ++i) row((Skill)i, t.Bonus((Skill)i));
+    y += 20;
+
+    DrawText(selected.IsHub() ? s.skillHub : s.skillSelected, x, y, 18, GRAY);
+    y += 28;
+    for (int i = 0; i < SKILL_COUNT; ++i) if (selected.IsHub() || selected.path == i) row((Skill)i, t.NodeBonus(selected, (Skill)i));
+    y += 6;
+    const State state = t.StateOf(selected);
+    icons::Draw(Describe(t, state), x, y, 18, state == State::Available ? menu::ACCENT : state == State::Taken ? COLORS[(int)Skill::Health] : ORANGE);
+
+    const Rectangle b = CloseButton();
+    y = (int)b.y - 24 * SKILL_HINT_LINES - 8;
+    for (const char* line : s.skillsHint) { icons::Draw(line, x, y, 16, GRAY); y += 24; }
+    const bool hover = CheckCollisionPointRec(ui::Mouse(), b);
+    DrawRectangleRec(b, hover ? menu::SELECTED : menu::BUTTON);
+    DrawRectangleLinesEx(b, 2.0f, hover ? menu::ACCENT : Fade(WHITE, 0.25f));
+    DrawCenteredAt(s.backToGame, b.x + b.width * 0.5f, b.y + b.height * 0.5f, 22, WHITE);
+}
+
+void Draw(const SkillTree& t, const SkillNode& selected, float scroll, const std::function<void()>& drawScene)
+{
+    BeginDrawing();
+    ClearBackground(menu::BACKGROUND);
+    if (drawScene) drawScene();
+    ui::Begin();
+    DrawRectangle(0, 0, ui::Width(), ui::Height(), Fade(BLACK, 0.72f));
+    DrawEdges(t, scroll);
+    const Vector2 start = {Left() + TREE_W * 0.5f, -scroll};
+    DrawCircleV(start, START_R, menu::ACCENT);
+    DrawCircleV(start, START_R - 5.0f, menu::BACKGROUND);
+    DrawCircleV(start, START_R - 9.0f, menu::ACCENT);
+    ForEachNode(t, [&](const SkillNode& n) { DrawNode(t, n, scroll, n == selected); });
+    DrawPanel(t, selected);
+    ui::End();
+    EndDrawing();
+}
+
+} // namespace
+
+bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onTake, const std::function<void()>& drawScene, float inputDelay)
+{
+    SkillNode selected = FirstChoice(tree);
+    int column = selected.IsHub() ? 0 : selected.path;
+    float target = ScrollTo(tree, selected), scroll = target;
+    platform::UnlockCursor();
+    audio::Play("menu_ok");
+
+    // Najpierw klatka, potem wejście: klawisz, który otworzył okno, już go nie zamknie
+    for (bool stay = true; stay;) {
+        if (!platform::NextFrame()) return false;
+        const float dt = std::fmin(GetFrameTime(), 0.1f);
+        music::Update(dt);
+        Draw(tree, selected, scroll, drawScene);
+        scroll += (target - scroll) * (1.0f - std::exp(-12.0f * dt));
+        if (inputDelay > 0.0f) { inputDelay -= dt; continue; }
+
+        const menu::Keys keys = menu::ReadKeys();
+        const SkillNode before = selected;
+        Move(tree, selected, column, keys);
+        if (!(selected == before)) target = ScrollTo(tree, selected);
+
+        // Mysz: kółko przewija, najechanie zaznacza, kliknięcie kupuje
+        target = ClampScroll(tree, target - GetMouseWheelMove() * 90.0f);
+        const Vector2 mouse = ui::Mouse(), moved = GetMouseDelta();
+        const bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        const bool overClose = CheckCollisionPointRec(mouse, CloseButton());
+        bool take = keys.confirm;
+        if (!CheckCollisionPointRec(mouse, Panel()) && (click || moved.x != 0.0f || moved.y != 0.0f)) {
+            ForEachNode(tree, [&](const SkillNode& n) {
+                if (!CheckCollisionPointCircle(mouse, Place(tree, n, scroll), Radius(n) + 4.0f)) return;
+                selected = n;
+                if (!n.IsHub()) column = n.path;
+                take = take || click;
+            });
+        }
+
+        bool sound = !(selected == before);
+        if (take && tree.Take(selected)) {
+            if (onTake) onTake();
+            audio::Play("menu_ok");
+            sound = false;
+        } else if (keys.confirm && tree.Points() <= 0) {
+            stay = false;  // punkty wydane: ten sam przycisk wraca do gry
+        }
+        if (keys.back || keys.start || IsKeyPressed(KEY_K) || (click && overClose)) stay = false;
+        if (!stay) audio::Play("menu_ok");
+        else if (sound) audio::Play("menu_wybor");
+    }
+    PollInputEvents();  // klawisz, który zamknął okno, nie działa już w grze
+    return true;
+}

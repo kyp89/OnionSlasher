@@ -69,7 +69,7 @@ std::vector<Bottles::Event> Bottles::Update(Player& player, const GameMap& map, 
             }
             b.pos = next;
             if (!player.TestHit(b.pos, kRadius, /*ignoreDodge*/ true)) continue;
-            if (player.IsDodging()) {
+            if (player.IsEvading()) {
                 if (!b.dodged) events.push_back({b.thrower, Player::HitResult::None, true});
                 b.dodged = true;
                 continue;

@@ -20,7 +20,8 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `burak_okularnik.glb` | przeciwnik (wariant): brzuchaty burak w kwadratowych okularach, z saperką |
 | `burak_zaspany.glb` | przeciwnik (wariant): zaspany burak z brzuchem, z mieczem |
 | `butelka.glb` | butelka, którą rzucają przeciwnicy |
-| `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka, pistolet, karabin, strzelba, kilof, łopata, młot, ciupaga i ich ustawienia |
+| `apteczka.glb` | apteczka z pokonanego przeciwnika |
+| `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka, pistolet, karabin, strzelba, kilof, łopata, młot, ciupaga, miecz rycerski, miecz dwuręczny i ich ustawienia |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | dźwięki (wszystkie na licencji CC0), ich głośności i lista zdarzeń |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | obrazki przycisków pada (Kenney, CC0) i wybór zestawu |
 | `muzyka/*.ogg` + `muzyka/muzyka.ini` | muzyka, jej głośność i listy utworów; autorzy w `muzyka/AUTORZY.txt` |
@@ -55,6 +56,7 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Broń palna: przeładowanie (gra nie przeładowuje sama) | R | Kwadrat |
 | Lock na przeciwniku (przy kilku: ten najbliżej środka ekranu) | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
 | Zoom | kółko myszy | krzyżak prawo / lewo |
+| Drzewko umiejętności (po rundzie otwiera się samo) | K | krzyżak w dół |
 | Język | L | Share / Select |
 | Kursor myszy | TAB (Windows) | – |
 | Muzyka: następny utwór, włącz / wyłącz | N, M | – |
@@ -96,12 +98,30 @@ W sekcji `[tempo]`: `baseMoveSpeed` i `baseAttackSpeed` działają na wszystkie 
 ### Stamina i wycieńczenie
 
 - Odnawianie rusza 1 s po ostatnim wysiłku. Dolna 1/3 paska odnawia się 3 razy szybciej, środkowa 2 razy szybciej, górna w tempie `stamina_odnawianie`.
-- Zwykły cios można zadać także wtedy, gdy staminy jest za mało: zabiera resztę i ma pełną siłę.
-- Stamina równa zero to wycieńczenie: pasek robi się czerwony i odlicza 2 s do startu odnawiania, który kończy wycieńczenie. Zwykłe ciosy są w tym czasie darmowe, ale zadają 1/5 obrażeń, trwają 2 razy dłużej i odbierają połowę skupienia. Nie ma uników, a blok pęka przy pierwszym ciosie. Kopnięcie działa jak zawsze bez staminy.
+- Zwykły cios i unik można zrobić także wtedy, gdy staminy jest za mało: zabiera resztę i działa w pełni.
+- Stamina równa zero to wycieńczenie: pasek robi się czerwony i odlicza 2 s do startu odnawiania, który kończy wycieńczenie. Zwykłe ciosy są w tym czasie darmowe, ale zadają 1/5 obrażeń, trwają 2 razy dłużej i odbierają połowę skupienia. Unik też jest darmowy, ale o połowę krótszy (`wycienczenie_unik`) i nietykalny tylko przez pierwszą połowę (`wycienczenie_nietykalnosc`), a przewrotu nie ma. Blok pęka przy pierwszym ciosie. Kopnięcie działa jak zawsze bez staminy.
 - Pełny cios, kopnięcie i blok wstrzymują odnawianie, słabe ciosy nie. Kolejne przełamanie bloku nie zaczyna odliczania od nowa.
-- Wygrane nie powiększają staminy (`wygrana_wzrost_staminy = 0` w `[gra]`).
 
 Liczby: `stamina_*` i `wycienczenie_*`, osobno w `[gracz]` i `[przeciwnik]`.
+
+### Drzewko umiejętności
+
+Runda to pokonanie całej puli przeciwników. Każda daje punkt umiejętności i po chwili otwiera drzewko, a gra pod nim stoi. Punktów nie trzeba wydawać od razu, okno otwiera też K albo krzyżak w dół.
+
+- Segment to cztery ścieżki po trzy punkty: siła ataku, szybkość ataku, stamina i zdrowie. Schodzą się w węźle, który daje bonus do wszystkiego.
+- Węzeł kosztuje jeden punkt. Otwiera go pełna dowolna ścieżka tego segmentu, a on otwiera następny segment. Segmentów jest pięć, do pominiętych punktów można wrócić.
+- Procenty sumują się i mnożą liczby z pliku ustawień i `bronie.ini`. Siła działa na ciosy, wypad, kopnięcie i strzały, szybkość także na szybkostrzelność.
+- Punkty zdrowia są na ekranie, gdzie `zycie = 10` to 100 punktów (`Player::HP_SHOWN`), więc +10 to jedno dodatkowe trafienie mieczem.
+- Razem ze staminą rośnie jej odnawianie, więc pełny pasek wraca tak samo długo.
+- Śmierć nie zabiera umiejętności. Zaczynają się od zera po „Zacznij od nowa” i „Powrót do menu”.
+
+Liczby, długość ścieżki i liczba segmentów: sekcja `[umiejetnosci]`. Kod: zasady i bonusy w `Skills.hpp/.cpp`, okno w `SkillMenu.hpp/.cpp`.
+
+### Apteczki
+
+Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szansą 50% upuszcza apteczkę, która oddaje 40% maks. życia. Podnosi się ją, wchodząc na nią. Przy pełnym życiu zostaje na ziemi na później.
+
+- Liczby: `apteczka_szansa` i `apteczka_leczenie` w `[gra]`. Kod: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
 
 ### Wypad i kopnięcie
 

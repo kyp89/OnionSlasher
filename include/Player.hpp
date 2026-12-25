@@ -69,6 +69,8 @@ public:
     float kickPush     = 1.6f;  // m, na tyle kopnięcie odpycha
     float kickPushWeak = 1.1f;  // m, kopnięcie bez staminy (bez obrażeń)
     float maxHp       = 10.0f;
+    static constexpr float HP_SHOWN = 10.0f;  // na ekranie życie jest 10 razy większe: maxHp 10 = 100 punktów
+    float damageBuff  = 1.0f;   // mnożnik obrażeń ciosów i strzałów (umiejętności gracza)
     float hitRadius   = 0.6f;   // "beczka" trafienia (m)
     float hitHeightMin = 0.3f, hitHeightMax = 1.9f;
     Color tint = WHITE;         // np. inny kolor dla przeciwnika
@@ -84,6 +86,8 @@ public:
     float exhaustedDamage = 0.2f;    // mnożnik obrażeń
     float exhaustedSpeed  = 0.5f;    // mnożnik tempa ciosu
     float exhaustedFocus  = 0.5f;    // mnożnik skupienia odbieranego przeciwnikowi
+    float exhaustedDodge  = 0.5f;    // mnożnik długości uniku
+    float exhaustedDodgeSafe = 0.5f; // przez jaką część uniku postać jest nietykalna (1 = cały, jak zwykle)
     float attackCost   = 18.0f;  // pierwszy cios
     float comboCost    = 12.0f;  // drugi cios combo
     float blockHitCost = 15.0f;  // za każdy zablokowany cios
@@ -127,13 +131,6 @@ public:
     // Po zmianie ustawień (plik ustawienia.ini). reset = pełne życie i stamina
     void OnSettingsChanged(bool reset);
     void Heal(float amount);
-    // Nagroda za wygraną: mnożniki maks. życia i staminy. Odnawianie rośnie razem z paskiem, więc trwa tyle samo
-    void Grow(float hpFactor, float staminaFactor)
-    {
-        maxHp *= hpFactor;
-        maxStamina *= staminaFactor;
-        staminaRegen *= staminaFactor;
-    }
 
     // Lock na przeciwniku: postać patrzy na cel, unik w bok idzie po okręgu wokół celu
     void SetLock(bool on, Vector3 target) { lockOn_ = on; lockTarget_ = target; }
@@ -226,7 +223,12 @@ public:
     float Speed() const { return std::sqrt(velocity_.x * velocity_.x + velocity_.z * velocity_.z); }
     bool IsBlocking() const { return blocking_; }
     Vector3 Forward() const { return {std::sin(yaw_), 0.0f, std::cos(yaw_)}; }
-    bool IsDodging() const { return dodging_ || rolling_; }  // unik i przewrót = nietykalność
+    bool IsDodging() const { return dodging_ || rolling_; }
+    // Unik i przewrót = nietykalność, ale w wycieńczeniu tylko przez początek uniku
+    bool IsEvading() const
+    {
+        return rolling_ || (dodging_ && (!dodgeWeak_ || dodgeTime_ < Seconds(dodgeAnim_) * exhaustedDodgeSafe));
+    }
     bool IsRolling() const { return rolling_; }
     std::string DebugState() const;
 
@@ -434,8 +436,10 @@ private:
     float sinceSpend_ = 10.0f;
     bool exhausted_ = false;
     bool Spend(float cost);
+    bool dodgeWeak_ = false;        // bieżący unik zaczęty w wycieńczeniu
     float SpendOnAttack(float cost, bool& weak);
     void Exhaust();
+    void StopDodge();
     void UpdateStamina(float dt);
     float blockW_[4] = {0, 0, 0, 0};
 

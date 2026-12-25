@@ -5,6 +5,7 @@
 enum class Language { English, Polish };
 
 constexpr int HELP_LINES = 8;
+constexpr int SKILL_HINT_LINES = 3;
 
 // {square} i inne nazwy w klamrach to obrazki przycisków pada, rysuje je ButtonIcons (help, podpowiedzi).
 // Wszystkie napisy widoczne w grze. Pola z "Fmt" to formaty dla TextFormat (printf).
@@ -48,8 +49,8 @@ struct Strings {
     const char* kicked;
     const char* missed;
     const char* focusLossFmt;      // %d
-    const char* victoryFmt;        // %d
-    const char* growthFmt;         // %d
+    const char* medkitFmt;         // %d
+    const char* fullHealth;        // apteczka przy pełnym życiu
     const char* dummyLabelFmt;     // %d
 
     // Ustawienia
@@ -88,6 +89,23 @@ struct Strings {
     const char* quitGame;
     const char* settingsHint;
     const char* menuToast;         // na początku gry
+
+    // Drzewko umiejętności
+    const char* skills;
+    const char* skillNames[4];     // kolejność jak w enum Skill
+    const char* skillPointsFmt;    // %d
+    const char* skillTotal;
+    const char* skillSelected;
+    const char* skillHub;
+    const char* skillTaken;
+    const char* skillAvailable;
+    const char* skillNoPoints;
+    const char* skillNeedsPrevious;
+    const char* skillNeedsHub;
+    const char* skillNeedsPathFmt; // %d
+    const char* skillsHint[SKILL_HINT_LINES];
+    const char* skillGainedFmt;    // %d
+    const char* skillsToastFmt;    // %d
 };
 
 const Strings& Tr();

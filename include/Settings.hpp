@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "RangedRules.hpp"
+#include "Skills.hpp"
 
 class Player;
 class Dummy;
@@ -16,9 +17,8 @@ struct GameSettings {
     float lockRange = 15.0f;         // maksymalna odległość locka (m)
     float playerRespawnDelay = 3.0f; // s po śmierci gracza
     float parryHitStop = 0.1f;       // s zatrzymania akcji po paradzie
-    float winHeal = 0.5f;            // część maks. życia odzyskiwana po wygranym pojedynku
-    float winGrowth = 0.1f;          // o ile rośnie maks. życie po każdej wygranej (0.1 = 10%)
-    float winStaminaGrowth = 0.0f;   // to samo dla staminy; wygrane się mnożą, więc nawet 0.1 szybko robi z niej studnię bez dna
+    float medkitChance = 50.0f;      // % szans, że pokonany przeciwnik upuści apteczkę
+    float medkitHeal = 0.4f;         // część maks. życia, którą oddaje apteczka
     float fightsPerExtra = 3.0f;     // co ile walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)
     float maxEnemies = 6.0f;         // najwyżej tylu naraz (i nie więcej niż różnych wyglądów)
     float hiddenOpacity = 0.3f;      // krycie obiektu, który zasłania gracza (1 = zawsze zwykły)
@@ -26,10 +26,11 @@ struct GameSettings {
     float aimSnap = 35.0f;           // początek celowania: obrót kamery do przeciwnika, stopnie
     float aimSensitivity = 0.5f;     // czułość kamery przy celowaniu
     RangedRules ranged;              // ataki dystansowe przeciwników
+    SkillRules skills;               // drzewko umiejętności gracza
     float wheelSpeed = 0.2f;         // tempo gry przy otwartym kole broni
 };
 
-// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [dystans] [gra],
+// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [dystans] [umiejetnosci] [gra],
 // komentarze zaczynają się od # lub ;. Brakujące klucze zostają przy wartościach z kodu.
 // W grze: F5 wczytuje plik ponownie.
 class Settings {

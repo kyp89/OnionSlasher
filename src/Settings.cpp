@@ -53,6 +53,8 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
     add("wycienczenie_obrazenia",&p.exhaustedDamage,  "mnożnik obrażeń ciosów w wycieńczeniu (0.2 = 1/5)");
     add("wycienczenie_tempo_ataku",&p.exhaustedSpeed, "mnożnik szybkości ciosów w wycieńczeniu (0.5 = 2x wolniej)");
     add("wycienczenie_skupienie",&p.exhaustedFocus,   "mnożnik skupienia odbieranego przeciwnikowi w wycieńczeniu");
+    add("wycienczenie_unik",     &p.exhaustedDodge,   "mnożnik długości uniku w wycieńczeniu (0.5 = o połowę krótszy)");
+    add("wycienczenie_nietykalnosc",&p.exhaustedDodgeSafe,"część uniku w wycieńczeniu, przez którą nic nie trafia (1 = cały)");
     add("koszt_ataku",           &p.attackCost,       "pierwszy cios");
     add("koszt_combo",           &p.comboCost,        "drugi cios combo");
     add("koszt_bloku_ciosu",     &p.blockHitCost,     "za każdy zablokowany cios");
@@ -176,14 +178,28 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     ranged("doskok_koszt",          &d.leapCost,     "stamina przeciwnika");
     ranged("doskok_przebija_blok",  &d.leapPierces,  "1 = blok i parada jedną ręką go nie zatrzymują, 0 = zatrzymują");
 
+    auto skill = [&](const char* k, float* v, const char* c) { params.push_back({"umiejetnosci", k, v, c}); };
+    SkillRules& s = game.skills;
+    skill("punkty_za_runde",      &s.pointsPerRound, "punkty umiejętności za pokonanie całej puli przeciwników");
+    skill("segmenty",             &s.segments,       "ile razy powtarza się układ czterech ścieżek z węzłem (1-20)");
+    skill("poziomy_sciezki",      &s.levels,         "punktów w ścieżce, które otwierają węzeł");
+    skill("sila_ataku",           &s.damage,         "% obrażeń za punkt, ciosy i strzały");
+    skill("szybkosc_ataku",       &s.attackSpeed,    "% za punkt, ciosy i szybkostrzelność");
+    skill("stamina",              &s.stamina,        "za punkt");
+    skill("zdrowie",              &s.health,         "za punkt, w punktach z ekranu (zycie = 10 to 100 punktów)");
+    skill("wezel_koszt",          &s.hubCost,        "punkty umiejętności (0 = za darmo)");
+    skill("wezel_sila_ataku",     &s.hubDamage,      "%");
+    skill("wezel_szybkosc_ataku", &s.hubAttackSpeed, "%");
+    skill("wezel_stamina",        &s.hubStamina,     "");
+    skill("wezel_zdrowie",        &s.hubHealth,      "w punktach z ekranu");
+
     auto g = [&](const char* k, float* v, const char* c) { params.push_back({"gra", k, v, c}); };
     g("odstep_postaci",   &game.personalSpace,      "m: minimalna odległość między postaciami");
     g("zasieg_locka",     &game.lockRange,          "m");
     g("odrodzenie_gracza",&game.playerRespawnDelay, "s po śmierci gracza");
     g("parada_zatrzymanie",&game.parryHitStop,      "s zatrzymania akcji po paradzie (efekt)");
-    g("wygrana_leczenie", &game.winHeal,            "część maks. życia odzyskiwana po wygranym pojedynku (0.5 = 50%)");
-    g("wygrana_wzrost",   &game.winGrowth,          "wzrost maks. życia gracza po każdej wygranej (0.1 = 10%)");
-    g("wygrana_wzrost_staminy",&game.winStaminaGrowth,"to samo dla staminy (0 = pasek zawsze wart stamina_max)");
+    g("apteczka_szansa",  &game.medkitChance,       "% szans, że pokonany przeciwnik upuści apteczkę");
+    g("apteczka_leczenie",&game.medkitHeal,         "część maks. życia, którą oddaje apteczka (0.4 = 40%)");
     g("walki_na_dodatkowego",&game.fightsPerExtra,  "co tyle walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)");
     g("max_przeciwnikow", &game.maxEnemies,         "najwyżej tylu naraz (i nie więcej niż różnych wyglądów)");
     g("krycie_przeszkod", &game.hiddenOpacity,      "krycie obiektu między kamerą a graczem: 0 = niewidoczny, 1 = bez przezroczystości");
@@ -255,6 +271,7 @@ bool Settings::Write(const std::string& path, Player& player, Dummy& dummy, Game
                                {"przeciwnik", "Postać przeciwnika (manekina) - te same parametry co gracz"},
                                {"ai", "Zachowanie przeciwnika i jego skupienie"},
                                {"dystans", "Ataki dystansowe przeciwników: rzut butelką i atak z doskoku"},
+                               {"umiejetnosci", "Drzewko umiejętności gracza (po każdej rundzie)"},
                                {"gra", "Ogólne"}};
     auto params = Bind(player, dummy, game);
     for (auto& t : titles) {

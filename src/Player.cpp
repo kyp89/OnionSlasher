@@ -429,7 +429,8 @@ void Player::UpdateDodge(const InputState& in, const ThirdPersonCamera& cam, flo
 {
     // wypadu ani kopnięcia nie da się przerwać unikiem przed końcem fazy trafienia
     const bool committed = IsSpecial() && atkTime_ <= atk_.hitEnd;
-    if (in.dodge && grounded_ && !jumping_ && !IsDodging() && !committed && Spend(dodgeCost)) {
+    if (in.dodge && grounded_ && !jumping_ && !IsDodging() && !committed) {
+        SpendOnAttack(dodgeCost, dodgeWeak_);  // jak przy ciosie: na resztce staminy unik jest pełny, w wycieńczeniu krótszy
         static const A kAnims[4] = {DodgeF, DodgeB, DodgeL, DodgeR};
         const int side = EvadeDirection(in.move, cam, dodgeDir_);
         dodgeAnim_ = kAnims[side];
@@ -452,7 +453,7 @@ void Player::UpdateDodge(const InputState& in, const ThirdPersonCamera& cam, flo
     if (dodgeTime_ >= kDodgeMoveStart && dodgeTime_ <= kDodgeMoveEnd) {
         const float window = kDodgeMoveEnd - kDodgeMoveStart;
         const float s = (dodgeTime_ - kDodgeMoveStart) / window;
-        EvadeVelocity(dodgeDistance / window * (1.5f - s));  // szybki start, wyhamowanie
+        EvadeVelocity(dodgeDistance * (dodgeWeak_ ? exhaustedDodge : 1.0f) / window * (1.5f - s));  // szybki start, wyhamowanie
         position_.y = dodgeHop * std::sin(PI * s);
     } else {
         velocity_.x *= 0.8f;
@@ -538,6 +539,7 @@ bool Player::TryLunge()
     const float cost = lungeCost * WeaponStamina();
     if (stamina_ + refund < cost) return false;
     stamina_ += refund;
+    if (refund > 0.0f) exhausted_ = false;  // zwrócony cios mógł zabrać resztę staminy
     Spend(cost);
 
     float yaw = std::atan2(dodgeDir_.x, dodgeDir_.z);
@@ -589,7 +591,7 @@ bool Player::StrikeTouches(const Player& defender, float r) const
 
 float Player::StrikeDamage() const
 {
-    const float base = weapon_ ? weapon_->damage * (GripBonus() && !IsKicking() ? grip.damage : 1.0f) : 1.0f;
+    const float base = damageBuff * (weapon_ ? weapon_->damage * (GripBonus() && !IsKicking() ? grip.damage : 1.0f) : 1.0f);
     if (IsLunging()) return base * lungeDamage;
     if (IsKicking()) return kickWeak_ ? 0.0f : base * kickDamage;
     if (IsLeaping()) return base * leapDamage_;
@@ -716,8 +718,8 @@ bool Player::Spend(float cost)
     return true;
 }
 
-// Zwykły cios można zadać zawsze. Gdy staminy jest za mało, zabiera resztę i kończy się wycieńczeniem,
-// a dopiero następne ciosy są słabe. Zwraca, ile staminy naprawdę kosztował.
+// Zwykły cios i unik można zrobić zawsze. Gdy staminy jest za mało, zabiera resztę i kończy się wycieńczeniem,
+// a dopiero następne ciosy są słabe i uniki krótsze. Zwraca, ile staminy naprawdę kosztował.
 float Player::SpendOnAttack(float cost, bool& weak)
 {
     weak = exhausted_;
@@ -725,6 +727,14 @@ float Player::SpendOnAttack(float cost, bool& weak)
     const float paid = std::fmin(cost, stamina_);
     if (!Spend(cost)) Exhaust();
     return paid;
+}
+
+// Trafienie w drugiej połowie uniku z wycieńczenia przerywa go
+void Player::StopDodge()
+{
+    if (!dodging_) return;
+    dodging_ = false;
+    if (grounded_) position_.y = 0.0f;  // był w trakcie doskoku
 }
 
 void Player::Exhaust()
@@ -786,7 +796,7 @@ int Player::ThreatSide() const
 
 bool Player::TestHit(Vector3 p, float r, bool ignoreDodge) const
 {
-    if (!alive_ || appear_ > 0.0f || (IsDodging() && !ignoreDodge)) return false;  // unik / wyłanianie = nietykalność
+    if (!alive_ || appear_ > 0.0f || (IsEvading() && !ignoreDodge)) return false;  // unik / wyłanianie = nietykalność
     const float dx = p.x - position_.x, dz = p.z - position_.z;
     const float y = p.y - position_.y;
     if (y < hitHeightMin - r || y > hitHeightMax + r) return false;
@@ -825,6 +835,7 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
         blocking_ = false;
     }
 
+    StopDodge();
     hp_ -= damage;
     flash_ = 0.3f;
     attacking_ = false;
@@ -858,7 +869,8 @@ Player::HitResult Player::ReceiveShot(Vector3 attackerPos, float damage, float s
     flash_ = 0.3f;
     velocity_.x += away.x * 1.5f;
     velocity_.z += away.z * 1.5f;
-    if (stun > 0.0f) {  // ogłuszenie przerywa cios i blok
+    if (stun > 0.0f) {  // ogłuszenie przerywa cios, blok i unik
+        StopDodge();
         attacking_ = false;
         comboQueued_ = false;
         stun_ = std::fmax(stun_, stun);
@@ -878,6 +890,7 @@ Player::HitResult Player::ReceiveKick(Vector3 attackerPos, float push, float dam
     const float d = Vector3Length(away);
     away = d > 0.001f ? Vector3Scale(away, 1.0f / d) : Vector3Negate(Forward());
 
+    StopDodge();
     hp_ -= damage;
     if (damage > 0.0f) flash_ = 0.3f;
     attacking_ = false;

@@ -20,7 +20,8 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `burak_okularnik.glb` | enemy variant: big-bellied beet with square glasses + entrenching shovel |
 | `burak_zaspany.glb` | enemy variant: sleepy big-bellied beet + sword |
 | `butelka.glb` | the bottle thrown by enemies |
-| `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, pistol, rifle, shotgun, pickaxe, shovel, sledgehammer, highlander axe (ciupaga), and their settings |
+| `apteczka.glb` | the medkit dropped by defeated enemies |
+| `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, pistol, rifle, shotgun, pickaxe, shovel, sledgehammer, highlander axe (ciupaga), knight sword, greatsword, and their settings |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | sounds (all CC0), their volumes and the list of events |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | gamepad button icons (Kenney, CC0) and the choice of the set |
 | `muzyka/*.ogg` + `muzyka/muzyka.ini` | music, its volume and the track lists; credits in `muzyka/AUTORZY.txt` |
@@ -59,6 +60,7 @@ Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) 
 | Guns: reload (never automatic) | R | Square |
 | Lock on enemy (with several: the one closest to the screen centre) | Q / middle button (hold) | L2 (hold) |
 | Zoom | mouse wheel | D-pad right / left |
+| Skill tree (opens by itself after a round) | K | D-pad down |
 | Language | L | Share / Select |
 | Mouse cursor | TAB (Windows) | – |
 | Music: next track, on / off | N, M | – |
@@ -92,12 +94,30 @@ Section `[tempo]`: `baseMoveSpeed` and `baseAttackSpeed` apply to every characte
 ### Stamina and exhaustion
 
 - Stamina starts to recover 1 s after the last effort. The bottom third of the bar recovers 3 times faster, the middle third 2 times faster, the top third at `stamina_odnawianie`.
-- A normal swing is possible even with too little stamina: it takes what is left and hits at full strength.
-- Zero stamina means exhaustion: the bar turns red and counts down 2 s until recovery starts, which ends the exhaustion. Normal swings are free during that time, but deal 1/5 damage, take twice as long and take half the focus. There is no dodging, and a block breaks on the first hit. The kick works as it always does without stamina.
+- A normal swing or dodge is possible even with too little stamina: it takes what is left and works at full strength.
+- Zero stamina means exhaustion: the bar turns red and counts down 2 s until recovery starts, which ends the exhaustion. Normal swings are free during that time, but deal 1/5 damage, take twice as long and take half the focus. A dodge is free too, but half as long (`wycienczenie_unik`) and safe only during its first half (`wycienczenie_nietykalnosc`), and there is no roll. A block breaks on the first hit. The kick works as it always does without stamina.
 - Full-strength swings, kicks and blocking hold recovery back, weak swings do not. Another guard break does not restart the countdown.
-- Wins do not raise stamina (`wygrana_wzrost_staminy = 0` in `[gra]`).
 
 Values: `stamina_*` and `wycienczenie_*`, separate in `[gracz]` (player) and `[przeciwnik]` (enemy).
+
+### Skill tree
+
+A round means defeating the whole pool of enemies. Each one gives a skill point and shortly after opens the tree, with the game paused behind it. Points can be saved for later, K or D-pad down opens the tree at any time.
+
+- A segment has four paths of three points: attack power, attack speed, stamina and health. They meet in a node with a bonus to everything.
+- A node costs one point. Any full path of its segment unlocks it, and the node unlocks the next segment. There are five segments, and skipped points stay available.
+- Percentages add up and multiply the numbers from the settings file and `bronie.ini`. Power covers strikes, lunge, kick and shots, speed also covers the rate of fire.
+- Health points are the ones on screen, where `zycie = 10` is 100 points (`Player::HP_SHOWN`), so +10 is one more sword hit.
+- Stamina regeneration grows with the bar, so a full bar takes the same time to come back.
+- Death does not take skills away. "Start over" and "Return to menu" reset them.
+
+Numbers, path length and the number of segments: section `[umiejetnosci]`. Code: rules and bonuses in `Skills.hpp/.cpp`, the window in `SkillMenu.hpp/.cpp`.
+
+### Medkits
+
+A defeated enemy no longer heals the player or raises max health. It has a 50% chance to drop a medkit, which restores 40% of max health. Walk over it to pick it up. At full health it stays on the ground for later.
+
+- Numbers: `apteczka_szansa` and `apteczka_leczenie` in `[gra]`. Code: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
 
 ### Lunge and kick
 
