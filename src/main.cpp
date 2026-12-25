@@ -842,18 +842,18 @@ int main()
 
     // Gracz: bohater (cebula w opasce i okularach) albo bohaterka, oboje startują z mieczem.
     // Bez pliku bohaterki jej miejsce zajmuje poprzednia cebula (cebula.glb).
-    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca, dwa górnicze (galowy i roboczy), strój Czarnych Górali, mundur harcerski ZHR i strażak OSP.
+    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca, dwa górnicze (galowy i roboczy), strój Czarnych Górali, mundur harcerski ZHR, strażak OSP współczesny i z czasów Stara 25, dwa stroje galowe (garnitur i bez marynarki, suknia czarna i czerwona).
     HeroRoster heroes;
     const HeroRoster::Files heroFiles = {{
         {FindAsset("assets/cebula_gracz.glb"), FindAsset("assets/cebula_gracz_swieta.glb"),
          FindAsset("assets/cebula_gracz_budowlaniec.glb"), FindAsset("assets/cebula_gracz_gornik_galowy.glb"),
          FindAsset("assets/cebula_gracz_gornik.glb"), FindAsset("assets/cebula_gracz_goral.glb"),
-         FindAsset("assets/cebula_gracz_harcerz.glb"), FindAsset("assets/cebula_gracz_strazak.glb"), ""},
+         FindAsset("assets/cebula_gracz_harcerz.glb"), FindAsset("assets/cebula_gracz_strazak.glb"), FindAsset("assets/cebula_gracz_strazak_prl.glb"), FindAsset("assets/cebula_gracz_garnitur.glb"), FindAsset("assets/cebula_gracz_bez_marynarki.glb"), ""},
         {FindAsset("assets/cebula_bohaterka.glb"), FindAsset("assets/cebula_bohaterka_swieta.glb"),
          FindAsset("assets/cebula_bohaterka_swieta_krotka.glb"), FindAsset("assets/cebula_bohaterka_budowlaniec.glb"),
          FindAsset("assets/cebula_bohaterka_gornik_galowy.glb"), FindAsset("assets/cebula_bohaterka_gornik.glb"),
          FindAsset("assets/cebula_bohaterka_goralka.glb"), FindAsset("assets/cebula_bohaterka_harcerka.glb"),
-         FindAsset("assets/cebula_bohaterka_strazaczka.glb")},
+         FindAsset("assets/cebula_bohaterka_strazaczka.glb"), FindAsset("assets/cebula_bohaterka_strazaczka_prl.glb"), FindAsset("assets/cebula_bohaterka_suknia_czarna.glb"), FindAsset("assets/cebula_bohaterka_suknia_czerwona.glb")},
     }};
     if (!heroes.Load(heroFiles,
                      FindAsset("assets/cebula.glb"), g.weapons.Find("miecz"), g.toon.Get()))

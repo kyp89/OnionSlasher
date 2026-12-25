@@ -26,6 +26,7 @@ constexpr float kDodgeMoveStart = B(2), kDodgeMoveEnd = B(9);
 constexpr float kRollMoveEnd = B(14);     // potem postać już stoi na nogach i można nią ruszyć
 // Wypad i kopnięcie: kiedy postać się przesuwa (czas animacji) i jak szybko wchodzi w pozę
 constexpr float kLungeMoveStart = B(3), kLungeMoveEnd = B(8);
+constexpr float kLungeCommit = B(8.5f);    // do tej chwili kolejny unik w przód czeka, aż pchnięcie dojdzie do celu
 constexpr float kKickMoveStart = B(1), kKickMoveEnd = B(6);
 constexpr float kKickStep = 0.5f;         // m, krok w stronę przeciwnika
 // Doskok: ile przed graczem ląduje przeciwnik i ile trwa podnoszenie się po ciosie
@@ -445,8 +446,10 @@ void Player::EvadeVelocity(float v)
     velocity_.z = tangent.z * v + rel.z / r * radial;
 }
 
-void Player::UpdateDodge(const InputState& in, const ThirdPersonCamera& cam, float dt)
+void Player::UpdateDodge(const InputState& rawIn, const ThirdPersonCamera& cam, float dt)
 {
+    InputState in = rawIn;
+    WaitForLunge(in, cam);
     // bez defenseFirst wypadu ani kopnięcia nie da się przerwać unikiem przed końcem fazy trafienia
     const bool first = defenseFirst > 0.0f, special = IsSpecial();
     const bool committed = !first && special && atkTime_ <= atk_.hitEnd;
@@ -486,6 +489,33 @@ void Player::UpdateDodge(const InputState& in, const ThirdPersonCamera& cam, flo
         if (grounded_) position_.y = 0.0f;
     }
     if (dodgeTime_ >= Seconds(dodgeAnim_)) dodging_ = false;
+}
+
+// Kolejny unik w przód (sam albo z atakiem) nie przerywa wypadu, zanim ten dojdzie do celu, tylko czeka.
+// Unik w bok, w tył i blok to obrona, więc nadal przerywają od razu.
+void Player::WaitForLunge(InputState& in, const ThirdPersonCamera& cam)
+{
+    if (!IsLunging() || in.block) { afterLunge_ = AfterLunge::Nothing; return; }
+    if (atkTime_ < kLungeCommit) {
+        Vector3 dir;
+        const bool again = afterLunge_ != AfterLunge::Nothing;
+        if (in.dodge && EvadeDirection(in.move, cam, dir) == 0) {
+            if (!again) afterLunge_ = AfterLunge::Dodge;
+            afterLungeMove_ = in.move;
+            in.dodge = false;
+            dodgeBuffer_ = 0.0f;
+        }
+        if (in.attack && afterLunge_ == AfterLunge::Dodge) {
+            afterLunge_ = AfterLunge::Lunge;
+            Note(AttackNote::Waits, kNames[Lunge]);
+        }
+        if (in.dodge) afterLunge_ = AfterLunge::Nothing;
+    } else if (afterLunge_ != AfterLunge::Nothing) {
+        in.dodge = true;
+        in.attack = afterLunge_ == AfterLunge::Lunge;
+        if (Vector2Length(in.move) <= 0.2f) in.move = afterLungeMove_;
+        afterLunge_ = AfterLunge::Nothing;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1143,6 +1173,7 @@ void Player::Respawn(Vector3 position, float yaw)
     attackBuffer_ = 0.0f;
     specialW_ = 0.0f;
     holdKey_ = -1;
+    thrustW_ = 0.0f;
     aiming_ = shotFired_ = false;
     shotBuffer_ = raiseTime_ = gunRaise_ = 0.0f;
     RefillAmmo();
@@ -1569,12 +1600,20 @@ Player::Hold Player::LeapHold(float t) const
     return rest > 0.0f ? BlendHold(hold, RestHold(), rest) : hold;
 }
 
-// Wypad: broń cofa się do biodra i idzie prosto w przód
+// Wypad: broń leży poziomo, cofa się do prawego biodra, a potem obie ręce wypychają ją prosto w tors przeciwnika.
+// Położenie, skręt i pochylenie względem kierunku wypadu (thrustW_), a nie tułowia z animacji
 Player::Hold Player::LungeHold(float t) const
 {
-    const float out = t < atk_.hitStart * 0.6f ? -Smooth(t / (atk_.hitStart * 0.6f)) : Lerp(-1.0f, 1.0f, Smooth((t - atk_.hitStart * 0.6f) / (atk_.hitStart * 0.5f)));
-    return MakeHold({-0.4f, -0.8f, bodyRadius_ + kHandGap + (out > 0.0f ? 0.7f * out : 0.0f)}, {0.12f, 0.1f, 1.0f}, {0.0f, -1.0f, 0.1f},
-                    0.3f * out, 0.0f);
+    const float back = atk_.hitStart * 0.6f, out = kLungeMoveEnd - B(0.5f);
+    const float behind = std::fmax(0.0f, -weapon_->offHand.y) * axeScale * weapon_->scale;  // druga dłoń z tyłu musi się zmieścić przed ciałem
+    const float z = bodyRadius_ + kHandGap;
+    const Hold drawn = MakeHold({-0.75f, -0.95f, z}, {0.0f, 0.0f, 1.0f}, {0.0f, -1.0f, 0.0f}, -0.6f, 0.05f);
+    const Hold thrust = MakeHold({-0.1f, 0.1f, z + behind + 1.2f}, {0.0f, 0.0f, 1.0f}, {0.0f, -1.0f, 0.0f}, 0.1f, 0.3f);
+    if (t < back) return drawn;
+    const float k = Saturate((t - back) / (out - back));
+    const Hold hold = BlendHold(drawn, thrust, 1.0f - (1.0f - k) * (1.0f - k));  // od razu szybko, na końcu wyhamowuje
+    const float rest = Smooth((t - B(12)) / B(8));
+    return rest > 0.0f ? BlendHold(hold, RestHold(), rest) : hold;
 }
 
 // Głowica nie wchodzi w ziemię: broń unosi się wokół prawej dłoni (pos i rot w układzie modelu).
@@ -1622,13 +1661,23 @@ void Player::ApplyTwoHandPose(float dt)
     } else {
         const Hold to = swing ? LungeHold(atkTime_) : blocking_ ? BlockHold(blockDir_) : RestHold();
         hold_ = BlendHold(holdFrom_, to, holdBlend_ > 0.0f && !IsLunging() ? Smooth(holdTime_ / holdBlend_)
-                                                                          : IsLunging() ? Smooth(atkTime_ / 0.08f) : 1.0f);
+                                                                          : IsLunging() ? Smooth(atkTime_ / (atk_.hitStart * 0.6f)) : 1.0f);
     }
+
+    // W wypadzie tułów z animacji jest mocno skręcony (cios jedną ręką). Broń w obu rękach poszłaby z nim w bok
+    if (IsLunging()) thrustW_ = std::fmax(thrustW_, Smooth(atkTime_ / (atk_.hitStart * 0.6f))) * (1.0f - Smooth((atkTime_ - B(12)) / B(8)));
+    else thrustW_ = Approach(thrustW_, 0.0f, dt / kSpecialFadeOut);
 
     // 2) Tułów: najpierw skręt, potem pochylenie w stronę, w którą patrzy
     const float w = Smooth(holdW_);
     const Quaternion twist = QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, hold_.twist * w);
-    RotateTorso(QuaternionMultiply(twist, QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, hold_.lean * w)));
+    Quaternion turn = QuaternionMultiply(twist, QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, hold_.lean * w));
+    if (thrustW_ > 0.0f) {
+        lib_.ToGlobal(pose_, global_);
+        const Quaternion now = QuaternionMultiply(global_[bodyBone_].rotation, QuaternionInvert(model_.skeleton.bindPose[bodyBone_].rotation));
+        turn = QuaternionSlerp(turn, QuaternionMultiply(turn, QuaternionInvert(now)), thrustW_ * w);
+    }
+    RotateTorso(turn);
 
     // 3) Barki wysuwają się do przodu, tym bardziej, im szersza postać (inaczej dłonie nie spotkają się przed brzuchem)
     const Transform* bind = model_.skeleton.bindPose;
@@ -1647,10 +1696,11 @@ void Player::ApplyTwoHandPose(float dt)
 
     // 4) Broń z układu tułowia do układu modelu
     const Quaternion torso = QuaternionMultiply(global_[bodyBone_].rotation, QuaternionInvert(bind[bodyBone_].rotation));
+    const Quaternion frame = QuaternionSlerp(torso, QuaternionIdentity(), thrustW_);
     const float shoulderY = bind[armBones_[0][0]].translation.y;
     Vector3 pos = Vector3Add(global_[bodyBone_].translation,
-                             Vector3RotateByQuaternion({hold_.pos.x, hold_.pos.y + shoulderY - bodyBind.y, hold_.pos.z}, torso));
-    Quaternion rot = QuaternionMultiply(torso, hold_.rot);
+                             Vector3RotateByQuaternion({hold_.pos.x, hold_.pos.y + shoulderY - bodyBind.y, hold_.pos.z}, frame));
+    Quaternion rot = QuaternionMultiply(frame, hold_.rot);
     const float scale = axeScale * weapon_->scale;
 
     // 5) Obie dłonie muszą dosięgnąć trzonka: broń przysuwa się do barków, resztę dokłada lekko wydłużone ramię

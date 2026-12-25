@@ -14,6 +14,8 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `cebula_gracz_goral.glb`, `cebula_bohaterka_goralka.glb` | folk costumes of the Black Highlanders (Czarni Górale) from the Poprad valley |
 | `cebula_gracz_harcerz.glb`, `cebula_bohaterka_harcerka.glb` | Polish scout uniforms (ZHR), adult instructors |
 | `cebula_gracz_strazak.glb`, `cebula_bohaterka_strazaczka.glb` | Silesian volunteer firefighters (OSP) |
+| `cebula_gracz_strazak_prl.glb`, `cebula_bohaterka_strazaczka_prl.glb` | volunteer firefighters from the Star 25 era |
+| `cebula_gracz_garnitur.glb`, `cebula_gracz_bez_marynarki.glb`, `cebula_bohaterka_suknia_czarna.glb`, `cebula_bohaterka_suknia_czerwona.glb` | formal wear: a suit, the same without the jacket, a black and a red gown |
 | `cebula.glb` | previous onion, temporary model for the heroine |
 | `dynia.glb` | enemy variant: pumpkin + baseball bat |
 | `burak_reworked.glb` | enemy variant: beet + axe |
@@ -74,7 +76,7 @@ Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) 
 | Test info (show / hide) | F1 | – |
 | Mark a spot in the combat log | F2 (Windows) | – |
 
-The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, a Poprad valley highlander, a ZHR scout instructor, or a volunteer firefighter; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
+The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, a Poprad valley highlander, a ZHR scout instructor, a volunteer firefighter, modern or from the Star 25 era, or formal wear in two versions; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
 
 In the in-game menu (Esc) "Start over" restarts from the first fight with the same character, and "Return to menu" ends the run and goes back to the character screen. One run is the `Play` function in `src/main.cpp`: its state is local variables, so new ones reset by themselves.
 
@@ -129,7 +131,7 @@ A defeated enemy no longer heals the player or raises max health. It has a 30% c
 
 ### Block and dodge priority
 
-The player's block and dodge start at once instead of waiting for the current animation. They interrupt an attack at any moment, a lunge, a kick, and the recoil after hitting an enemy's block. An interrupted attack deals no damage and its stamina is not refunded.
+The player's block and dodge start at once instead of waiting for the current animation. They interrupt an attack at any moment, a lunge (except by another forward dodge), a kick, and the recoil after hitting an enemy's block. An interrupted attack deals no damage and its stamina is not refunded.
 
 - Blocking also works while jumping. After a dodge or roll the guard goes up as soon as the character stops moving.
 - A dodge pressed up to 0.25 s too early (after a hit, during another dodge, in the air) happens as soon as it can.
@@ -160,6 +162,8 @@ Attacking while moving forward is a vertical strike from above the head, and a s
 Both player characters have them (`Wypad` and `Kopniecie` animations), enemies do not. The numbers are in the `[gracz]` section: `wypad_*`, `koszt_wypadu`, `kopniecie_*`.
 
 - The lunge deals 150% weapon damage and costs 18 stamina on top of the dodge. Without enough stamina it stays a plain dodge. You are not invulnerable during a lunge.
+- With the weapon in both hands the character draws it back to the hip, then drives it level and straight ahead into the enemy's torso. The game computes this pose (`Player::LungeHold`), the legs come from the `Wypad` animation.
+- Another forward dodge (alone or with an attack) waits until the thrust has landed. A side or backward dodge and the block interrupt the lunge at once.
 - The kick costs as much as a normal attack, deals 10% weapon damage and pushes 1.6 m. Blocking does not stop it. It also works without stamina, but deals no damage and pushes 1.1 m.
 
 ### Weapons

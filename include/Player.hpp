@@ -431,6 +431,7 @@ private:
     Hold hold_, holdFrom_;          // teraz i w chwili zmiany ruchu
     int holdKey_ = -1;              // co robi broń (postawa, strona bloku, numer zamachu)
     float holdTime_ = 0.0f, holdBlend_ = 0.2f;
+    float thrustW_ = 0.0f;          // wypad: 1 = broń i tułów ustawione względem kierunku wypadu, 0 = broń względem tułowia
     float bodyRadius_ = 1.0f;       // jak daleko od osi tułowia trzeba trzymać dłonie, żeby nie weszły w ciało
     void MeasureBody();
     static Hold MakeHold(Vector3 pos, Vector3 along, Vector3 edge, float twist, float lean);
@@ -568,6 +569,10 @@ private:
     void StartAttack(const AttackInfo& info);
     void StartSpecial(const AttackInfo& info, float yaw, float distance);
     bool TryLunge();
+    enum class AfterLunge { Nothing, Dodge, Lunge };
+    AfterLunge afterLunge_ = AfterLunge::Nothing;  // co wciśnięto w trakcie wypadu
+    Vector2 afterLungeMove_{0, 0};
+    void WaitForLunge(InputState& in, const ThirdPersonCamera& cam);
     void StartKick(const ThirdPersonCamera& cam);
     void UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam, float dt);
     void UpdateJump(const InputState& in, float dt);

@@ -14,6 +14,8 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `cebula_gracz_goral.glb`, `cebula_bohaterka_goralka.glb` | stroje Czarnych Górali z okolic Piwnicznej |
 | `cebula_gracz_harcerz.glb`, `cebula_bohaterka_harcerka.glb` | mundury harcerskie ZHR, dorośli instruktorzy |
 | `cebula_gracz_strazak.glb`, `cebula_bohaterka_strazaczka.glb` | stroje strażaków śląskiej OSP |
+| `cebula_gracz_strazak_prl.glb`, `cebula_bohaterka_strazaczka_prl.glb` | strażacy z czasów Stara 25 |
+| `cebula_gracz_garnitur.glb`, `cebula_gracz_bez_marynarki.glb`, `cebula_bohaterka_suknia_czarna.glb`, `cebula_bohaterka_suknia_czerwona.glb` | stroje galowe: garnitur, wersja bez marynarki, suknia czarna i czerwona |
 | `cebula.glb` | poprzednia cebula, model tymczasowy bohaterki |
 | `dynia.glb` | przeciwnik (wariant): dynia z kijem |
 | `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
@@ -70,7 +72,7 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Informacje do testowania (pokaż / ukryj) | F1 | – |
 | Znacznik w rejestrze walki | F2 (Windows) | – |
 
-Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, Czarnych Górali, mundur harcerski ZHR albo strażaka OSP; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, Czarnych Górali, mundur harcerski ZHR, strażaka OSP: współczesnego lub z czasów Stara 25, albo galowy w dwóch wersjach; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
 
 W menu w trakcie gry (Esc) „Zacznij od nowa” zaczyna od pierwszej walki tą samą postacią, na tej samej mapie, a „Powrót do menu” kończy rozgrywkę i wraca do wyboru postaci. Jedna rozgrywka to funkcja `Play` w `src/main.cpp`: jej stan to zmienne lokalne, więc nowe zmienne same się zerują.
 
@@ -133,7 +135,7 @@ Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szans�
 
 ### Pierwszeństwo bloku i uniku
 
-Blok i unik gracza działają od razu, bez czekania na koniec własnej animacji. Przerywają cios w każdej chwili, wypad, kopnięcie i odbicie ciosu od bloku przeciwnika. Przerwany cios nie rani, a jego stamina nie wraca.
+Blok i unik gracza działają od razu, bez czekania na koniec własnej animacji. Przerywają cios w każdej chwili, wypad (poza kolejnym unikiem w przód), kopnięcie i odbicie ciosu od bloku przeciwnika. Przerwany cios nie rani, a jego stamina nie wraca.
 
 - Blok działa też w skoku. Po uniku i przewrocie podnosi się, gdy tylko postać przestanie się przesuwać.
 - Unik wciśnięty do 0,25 s za wcześnie (po trafieniu, w trakcie innego uniku, w locie) wykona się, gdy tylko będzie można.
@@ -164,6 +166,8 @@ Atak w ruchu do przodu to pionowy cios znad głowy, a drugie wciśnięcie dodaje
 Mają je obie postacie gracza (animacje `Wypad` i `Kopniecie`), przeciwnicy nie. Liczby są w sekcji `[gracz]`: `wypad_*`, `koszt_wypadu`, `kopniecie_*`.
 
 - Wypad zadaje 150% obrażeń broni i kosztuje 18 staminy ponad koszt uniku. Bez staminy zostaje zwykły unik. W trakcie wypadu postać nie jest nietykalna.
+- Z bronią w obu rękach postać cofa ją do biodra, a potem wypycha poziomo, prosto przed siebie, w tors przeciwnika. Tę pozę liczy gra (`Player::LungeHold`), nogi są z animacji `Wypad`.
+- Kolejny unik w przód (sam albo z atakiem) czeka, aż pchnięcie dojdzie do celu. Unik w bok, w tył i blok przerywają wypad od razu.
 - Kopnięcie kosztuje tyle co zwykły atak, zadaje 10% obrażeń broni i odpycha o 1,6 m. Blok go nie zatrzymuje. Bez staminy też działa, ale bez obrażeń i odpycha o 1,1 m.
 
 ### Bronie

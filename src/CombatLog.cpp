@@ -153,7 +153,7 @@ void CombatLog::Frame(Player& player, const InputState& in, int gamepad, bool wh
         const std::string what = n.what;
         switch (n.kind) {
             case Kind::Queued:   Line(player, "atak: czeka jako drugi cios, " + what); break;
-            case Kind::Waits:    Line(player, "atak: czeka na koniec drugiego ciosu, potem " + what); break;
+            case Kind::Waits:    Line(player, "atak: czeka na koniec trwającego ciosu, potem " + what); break;
             case Kind::Buffered: Line(player, "atak: czeka na koniec ogłuszenia albo odbicia"); break;
             case Kind::Lost:     ++lost_; Line(player, "atak PRZEPADŁ: " + what, true); break;
             case Kind::Turned:   Line(player, "gałka doszła zaraz po przycisku, cios zmieniony na " + what); break;

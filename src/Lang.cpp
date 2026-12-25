@@ -104,9 +104,9 @@ const Strings ENGLISH = {
     "Choose your character",
     {"Hero", "Heroine"},
     "temporary model",
-    {{"Classic outfit", "Christmas outfit", "Builder outfit", "Miner, gala", "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter", ""},
+    {{"Classic outfit", "Christmas outfit", "Builder outfit", "Miner, gala", "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter", "Retro firefighter", "Suit", "Suit, no jacket", ""},
      {"Classic outfit", "Christmas, long dress", "Christmas, short dress", "Builder outfit", "Miner, gala",
-      "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter"}},
+      "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter", "Retro firefighter", "Black gown", "Red gown"}},
     "Left / right - character, up / down - outfit, Enter / {cross} / click - next",
 
     "Choose a map",
@@ -219,9 +219,9 @@ const Strings POLISH = {
     "Wybierz postac",
     {"Bohater", "Bohaterka"},
     "model tymczasowy",
-    {{"Stroj zwykly", "Stroj swiateczny", "Stroj budowlanca", "Gornik, galowy", "Gornik, roboczy", "Czarny Goral", "Harcerz ZHR", "Strazak OSP", ""},
+    {{"Stroj zwykly", "Stroj swiateczny", "Stroj budowlanca", "Gornik, galowy", "Gornik, roboczy", "Czarny Goral", "Harcerz ZHR", "Strazak OSP", "Strazak PRL", "Garnitur", "Bez marynarki", ""},
      {"Stroj zwykly", "Swiateczny, dluga", "Swiateczny, krotka", "Stroj budowlanca", "Gornik, galowy",
-      "Gornik, roboczy", "Czarna Goralka", "Harcerka ZHR", "Strazaczka OSP"}},
+      "Gornik, roboczy", "Czarna Goralka", "Harcerka ZHR", "Strazaczka OSP", "Strazaczka PRL", "Suknia czarna", "Suknia czerwona"}},
     "Lewo / prawo - postac, gora / dol - stroj, Enter / {cross} / klik - dalej",
 
     "Wybierz mape",
