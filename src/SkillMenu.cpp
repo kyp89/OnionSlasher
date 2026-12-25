@@ -213,7 +213,39 @@ void DrawPanel(const SkillTree& t, const SkillNode& selected)
     DrawCenteredAt(s.backToGame, b.x + b.width * 0.5f, b.y + b.height * 0.5f, 22, WHITE);
 }
 
-void Draw(const SkillTree& t, const SkillNode& selected, float scroll, const std::function<void()>& drawScene)
+constexpr int ACCEPT = 0, UNDO = 1, ANSWERS = 2;
+constexpr float ASK_W = 620.0f, ASK_H = 220.0f;
+
+Rectangle AskBox() { return {((float)ui::Width() - ASK_W) * 0.5f, ((float)ui::Height() - ASK_H) * 0.5f, ASK_W, ASK_H}; }
+Rectangle AnswerButton(int i)
+{
+    const Rectangle b = AskBox();
+    const float width = (ASK_W - 60.0f) * 0.5f;
+    return {b.x + 20.0f + (float)i * (width + 20.0f), b.y + 112.0f, width, 52.0f};
+}
+
+// Pytanie nad drzewkiem: zatwierdzić czy cofnąć
+void DrawAsk(int answer)
+{
+    const Strings& s = Tr();
+    const Rectangle b = AskBox();
+    DrawRectangle(0, 0, ui::Width(), ui::Height(), Fade(BLACK, 0.55f));
+    DrawRectangleRec(b, menu::BACKGROUND);
+    DrawRectangleLinesEx(b, 3.0f, menu::ACCENT);
+    menu::DrawCentered(s.skillsAsk, (int)b.y + 24, 30, menu::ACCENT);
+    menu::DrawCentered(s.skillsAskInfo, (int)b.y + 70, 18, LIGHTGRAY);
+    const char* labels[ANSWERS] = {s.skillsAccept, s.skillsUndo};
+    for (int i = 0; i < ANSWERS; ++i) {
+        const Rectangle r = AnswerButton(i);
+        DrawRectangleRec(r, i == answer ? menu::SELECTED : menu::BUTTON);
+        DrawRectangleLinesEx(r, i == answer ? 4.0f : 2.0f, i == answer ? menu::ACCENT : Fade(WHITE, 0.25f));
+        DrawCenteredAt(labels[i], r.x + r.width * 0.5f, r.y + r.height * 0.5f, 24, WHITE);
+    }
+    menu::DrawCentered(s.skillsAskHint, (int)b.y + 184, 16, GRAY);
+}
+
+// answer < 0: samo drzewko, bez pytania
+void Draw(const SkillTree& t, const SkillNode& selected, float scroll, const std::function<void()>& drawScene, int answer)
 {
     BeginDrawing();
     ClearBackground(menu::BACKGROUND);
@@ -227,14 +259,18 @@ void Draw(const SkillTree& t, const SkillNode& selected, float scroll, const std
     DrawCircleV(start, START_R - 9.0f, menu::ACCENT);
     ForEachNode(t, [&](const SkillNode& n) { DrawNode(t, n, scroll, n == selected); });
     DrawPanel(t, selected);
+    if (answer >= 0) DrawAsk(answer);
     ui::End();
     EndDrawing();
 }
 
 } // namespace
 
-bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onTake, const std::function<void()>& drawScene, float inputDelay)
+bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onAccept, const std::function<void()>& drawScene, float inputDelay)
 {
+    const SkillTree accepted = tree;  // do cofnięcia
+    bool changed = false;             // wykupiono coś, co nie jest jeszcze zatwierdzone
+    int answer = -1;                  // zaznaczona odpowiedź na pytanie, -1 = pytania nie ma
     SkillNode selected = FirstChoice(tree);
     int column = selected.IsHub() ? 0 : selected.path;
     float target = ScrollTo(tree, selected), scroll = target;
@@ -246,9 +282,29 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onTake, const st
         if (!platform::NextFrame()) return false;
         const float dt = std::fmin(GetFrameTime(), 0.1f);
         music::Update(dt);
-        Draw(tree, selected, scroll, drawScene);
+        Draw(tree, selected, scroll, drawScene, answer);
         scroll += (target - scroll) * (1.0f - std::exp(-12.0f * dt));
         if (inputDelay > 0.0f) { inputDelay -= dt; continue; }
+
+        if (answer >= 0) {
+            const Rectangle buttons[ANSWERS] = {AnswerButton(ACCEPT), AnswerButton(UNDO)};
+            if (menu::UpdateSelection(answer, buttons, ANSWERS)) {
+                if (answer == ACCEPT) {
+                    if (onAccept) onAccept();
+                    break;
+                }
+                tree = accepted;
+                changed = false;
+                answer = -1;
+                selected = FirstChoice(tree);
+                column = selected.IsHub() ? 0 : selected.path;
+                target = ScrollTo(tree, selected);
+            } else if (menu::ReadKeys().back) {  // z powrotem do drzewka, wybór zostaje
+                answer = -1;
+                audio::Play("menu_wybor");
+            }
+            continue;
+        }
 
         const menu::Keys keys = menu::ReadKeys();
         const SkillNode before = selected;
@@ -272,14 +328,18 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onTake, const st
 
         bool sound = !(selected == before);
         if (take && tree.Take(selected)) {
-            if (onTake) onTake();
+            changed = true;
             audio::Play("menu_ok");
             sound = false;
         } else if (keys.confirm && tree.Points() <= 0) {
             stay = false;  // punkty wydane: ten sam przycisk wraca do gry
         }
         if (keys.back || keys.start || IsKeyPressed(KEY_K) || (click && overClose)) stay = false;
-        if (!stay) audio::Play("menu_ok");
+        if (!stay && changed) {
+            stay = true;
+            answer = ACCEPT;
+            audio::Play("menu_wybor");
+        } else if (!stay) audio::Play("menu_ok");
         else if (sound) audio::Play("menu_wybor");
     }
     PollInputEvents();  // klawisz, który zamknął okno, nie działa już w grze

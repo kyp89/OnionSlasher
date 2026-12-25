@@ -69,6 +69,8 @@ void BindCharacter(std::vector<std::pair<const char*, std::pair<float*, const ch
     add("gwiazdki_kiwanie",      &p.dazeSway,         "stopnie, o tyle kiwa się ogłuszona postać (0 = stoi prosto)");
     add("bufor_ataku",           &p.attackBufferTime, "s: atak wciśnięty w ogłuszeniu wykona się po nim");
     add("czas_podniesienia_bloku",&p.blockRaiseTime,  "s");
+    add("atak_z_gory",           &p.overheadAttack,   "pionowy cios z góry zamiast ukośnego: 0 = nigdy, 1 = w ruchu do przodu, 2 = także stojąc");
+    add("atak_z_galki",          &p.stickAttacks,     "1 = kierunek ciosu z wychylenia gałki / klawiszy przy każdym wciśnięciu, 0 = z ruchu postaci, combo w jedną stronę");
     add("obrona_pierwsza",       &p.defenseFirst,     "1 = blok i unik przerywają własny cios, odbicie i skok, 0 = czekają na ich koniec");
     add("skala_siekiery",        &p.axeScale,         "powiększenie siekiery względem modelu");
     add("parada_okno",           &p.parryWindow,      "s od wciśnięcia bloku, w których trafienie = parada");
@@ -179,6 +181,16 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     ranged("doskok_koszt",          &d.leapCost,     "stamina przeciwnika");
     ranged("doskok_przebija_blok",  &d.leapPierces,  "1 = blok i parada jedną ręką go nie zatrzymują, 0 = zatrzymują");
 
+    auto press = [&](const char* k, float* v, const char* c) { params.push_back({"napieranie", k, v, c}); };
+    PressRules& n = game.press;
+    press("od",                   &n.from,       "s ciągłego atakowania z bliska, od których przeciwnik może odepchnąć");
+    press("pewne_po",             &n.full,       "s, po których odpycha na pewno; szansa rośnie równo od 0 do 100% (0 = nigdy nie odpycha)");
+    press("zasieg",               &n.range,      "m: ciosy z tej odległości to napieranie");
+    press("przerwa",              &n.gap,        "s bez ciosu, po których gracz przestaje napierać");
+    press("odepchniecie",         &n.push,       "m");
+    press("zamach",               &n.windup,     "s, przez które da się uskoczyć przed odepchnięciem");
+    press("szansa_doskoku",       &n.leapChance, "% szans na doskok zaraz po odepchnięciu");
+
     auto skill = [&](const char* k, float* v, const char* c) { params.push_back({"umiejetnosci", k, v, c}); };
     SkillRules& s = game.skills;
     skill("punkty_za_runde",      &s.pointsPerRound, "punkty umiejętności za pokonanie całej puli przeciwników");
@@ -202,8 +214,14 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     g("runda_leczenie",   &game.roundHeal,          "część maks. życia odnawiana po rundzie (1 = całe, 0 = nic)");
     g("apteczka_szansa",  &game.medkitChance,       "% szans, że pokonany przeciwnik upuści apteczkę");
     g("apteczka_leczenie",&game.medkitHeal,         "część maks. życia, którą oddaje apteczka (0.4 = 40%)");
+    g("apteczka_znika",   &game.medkitLife,         "s, po których leżąca apteczka znika (0 = nigdy)");
+    g("apteczka_max",     &game.medkitMax,          "tyle apteczek naraz może nosić gracz");
+    g("apteczka_uzycie",  &player.healTime,         "s, tyle trwa zastrzyk; trafienie, obrona, atak i skok go przerywają");
+    g("apteczka_tempo",   &player.healSpeedBuff,    "mnożnik szybkości zastrzyku (2 = dwa razy szybciej), pod przyszłe bonusy");
+    g("apteczka_ruch",    &player.healMoveFactor,   "mnożnik prędkości chodu w trakcie zastrzyku");
     g("walki_na_dodatkowego",&game.fightsPerExtra,  "co tyle walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)");
     g("max_przeciwnikow", &game.maxEnemies,         "najwyżej tylu naraz (i nie więcej niż różnych wyglądów)");
+    g("rejestr_walki",    &game.combatLog,          "1 = zapis walki do pliku w folderze logi obok gry (F2 = znacznik w zapisie), 0 = bez zapisu");
     g("krycie_przeszkod", &game.hiddenOpacity,      "krycie obiektu między kamerą a graczem: 0 = niewidoczny, 1 = bez przezroczystości");
     return params;
 }

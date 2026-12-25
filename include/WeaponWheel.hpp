@@ -10,7 +10,7 @@ struct InputState;
 class Player;
 
 // Koło broni (przytrzymany Trójkąt / F): dwie pozycje, po lewej broń palna, po prawej biała. Pozycję wskazuje
-// lewa gałka albo mysz, a R1 / R2 lub kółko myszy zmienia na niej broń w tej samej kategorii (kolejność z bronie.ini).
+// lewa gałka albo mysz, a R1 / L1 lub kółko myszy zmienia na niej broń w tej samej kategorii (kolejność z bronie.ini).
 // Puszczenie przycisku bierze wskazaną broń do ręki. Każda pozycja pamięta ostatnią broń.
 class WeaponWheel {
 public:

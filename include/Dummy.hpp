@@ -70,6 +70,12 @@ public:
     // Ataki dystansowe, zleca je EnemyPool. false = nie teraz (w trakcie ciosu, bloku, bez staminy)
     bool Leap(const RangedRules& rules);
     bool Throw(const RangedRules& rules);
+    // Odepchnięcie gracza, który za długo napiera (też zleca EnemyPool)
+    void TrackPress(const Player& target, const PressRules& rules, float dt);
+    bool WantsShove(const PressRules& rules) const { return rules.full > 0.0f && press_ > 0.0f && press_ >= shoveAt_ && sincePressed_ <= rules.gap; }
+    bool Shove(const PressRules& rules);
+    void ForgetPress() { press_ = 0.0f; }
+    float Press() const { return press_; }  // s napierania
     // Przez ten czas odchodzi od gracza na podaną odległość, zamiast atakować z bliska. Nadal się broni
     void BackOff(float seconds, float distance) { backOff_ = seconds; backOffDistance_ = distance; }
     bool IsBackingOff() const { return backOff_ > 0.0f; }
@@ -108,6 +114,10 @@ private:
     float attackCooldown_ = 1.5f;
     float comboTimer_ = -1.0f;     // >0: odliczanie do drugiego kliknięcia combo
     float backOff_ = 0.0f, backOffDistance_ = 0.0f;
+    float press_ = 0.0f;           // s, od ilu gracz napiera
+    float shoveAt_ = 0.0f;         // s, przy tylu odepchnie; losowane na początku każdego napierania
+    float sincePressed_ = 99.0f;   // s od ostatniego ciosu gracza z bliska
+    int pressSwing_ = -1;
     float strafeTimer_ = 0.0f;
     float strafeDir_ = 1.0f;
     int decidedSwing_ = -1;        // dla którego ciosu gracza podjęto już decyzję obronną

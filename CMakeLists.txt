@@ -33,6 +33,7 @@ add_executable(OnionSlasher
     src/Bottles.cpp
     src/ButtonIcons.cpp
     src/CharacterMenu.cpp
+    src/CombatLog.cpp
     src/Display.cpp
     src/Dummy.cpp
     src/EnemyPool.cpp

@@ -59,6 +59,7 @@ InputState GameInput::Poll(float dt, bool mouseCaptured, bool gun)
     (gun ? in.block : in.lock) = IsKeyDown(KEY_Q);
     in.nextWeapon = IsKeyPressed(KEY_E);
     in.reload = IsKeyPressed(KEY_R);
+    in.heal = IsKeyPressed(KEY_H);
     for (int i = 0; i < 9; ++i) if (IsKeyPressed(KEY_ONE + i)) in.weaponSlot = i;
 
     // --- Mysz (tylko gdy przechwycona; pad działa zawsze) ---
@@ -120,14 +121,15 @@ InputState GameInput::Poll(float dt, bool mouseCaptured, bool gun)
         // R2/L2: na desktopie oś, w przeglądarce (Gamepad API) przycisk - sprawdzamy oba
         const bool r2Down = r2 > 0.0f || IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_RIGHT_TRIGGER_2);
         const bool r1Down = IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_RIGHT_TRIGGER_1);
-        if (wheelNext_.Update(r1Down, in.wheel)) in.wheelStep = 1;  // koło broni: R1 następna, R2 poprzednia
-        if (wheelPrev_.Update(r2Down, in.wheel)) in.wheelStep = -1;
-        if (r2Down && !wheelPrev_.Taken()) in.run = true;
+        const bool l1Down = IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_TRIGGER_1);
+        if (wheelNext_.Update(r1Down, in.wheel)) in.wheelStep = 1;  // koło broni: R1 następna, L1 poprzednia
+        if (wheelPrev_.Update(l1Down, in.wheel)) in.wheelStep = -1;
+        if (r2Down) in.run = true;
         if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_THUMB)) in.run = true;
 
         // Blok: L1, Lock: L2 (trzymany), Unik: Kółko
         const float l2 = GetGamepadAxisMovement(gamepad_, GAMEPAD_AXIS_LEFT_TRIGGER);
-        if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_TRIGGER_1)) in.block = true;
+        if (l1Down && !wheelPrev_.Taken()) in.block = true;
         if (l2 > 0.0f || IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_TRIGGER_2)) in.lock = true;
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) in.dodge = true;
 
@@ -141,6 +143,9 @@ InputState GameInput::Poll(float dt, bool mouseCaptured, bool gun)
 
         // Następna broń: krzyżak w górę
         if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_UP)) in.nextWeapon = true;
+
+        // Apteczka: krzyżak w dół
+        if (IsGamepadButtonPressed(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_DOWN)) in.heal = true;
 
         // Zoom: krzyżak prawo (bliżej) / lewo (dalej)
         if (IsGamepadButtonDown(gamepad_, GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) in.zoom += 4.0f * dt;

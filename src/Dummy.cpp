@@ -52,6 +52,8 @@ void Dummy::Spawn(Vector3 position, float yaw)
     attackCooldown_ = 1.5f;
     comboTimer_ = -1.0f;
     backOff_ = 0.0f;
+    press_ = 0.0f;
+    sincePressed_ = 99.0f;
     holdBlock_ = parryPlan_ = pendingDodge_ = false;
     focus_ = maxFocus;
     lastFamily_ = -1;
@@ -145,8 +147,8 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
         return;
     }
 
-    // --- atak dystansowy: do wybicia / wypuszczenia butelki obraca się za graczem, poza tym nic nie robi ---
-    if (Body().IsLeaping() || Body().IsThrowing()) {
+    // --- odepchnięcie, atak dystansowy: do wybicia / wypuszczenia butelki obraca się za graczem, poza tym nic nie robi ---
+    if (Body().IsLeaping() || Body().IsThrowing() || Body().IsShoving()) {
         if (lookFreeze_ <= 0.0f) Body().AimLeap(tp);
         holdBlock_ = pendingDodge_ = false;
         comboTimer_ = -1.0f;
@@ -233,6 +235,34 @@ bool Dummy::Throw(const RangedRules& rules)
 {
     if (holdBlock_ || !Body().StartThrow(rules)) return false;
     attackCooldown_ = std::fmax(attackCooldown_, 0.5f);
+    return true;
+}
+
+// Napieranie to czas między kolejnymi ciosami z bliska, jeśli dzieli je najwyżej rules.gap s. Po przerwie opada
+void Dummy::TrackPress(const Player& target, const PressRules& rules, float dt)
+{
+    const Vector3 to = Vector3Subtract(Body().Position(), target.Position());
+    const float dist = std::hypot(to.x, to.z);
+    const bool near = dist < rules.range && target.IsAlive() && Body().IsTargetable();
+    const bool strike = (target.IsAttacking() && target.SwingId() != pressSwing_) || target.ShotThisFrame();
+    pressSwing_ = target.SwingId();
+    sincePressed_ += dt;
+    if (strike && near && Vector3DotProduct(target.Forward(), to) > 0.5f * dist) {
+        if (sincePressed_ <= rules.gap) press_ += sincePressed_;
+        // próg losowany równo między from a full: szansa, że już odepchnął, rośnie w tym czasie od 0 do 100%
+        if (press_ <= 0.0f) shoveAt_ = Rand(std::fmin(rules.from, rules.full), rules.full);
+        sincePressed_ = 0.0f;
+    }
+    if (sincePressed_ > rules.gap) press_ = std::fmax(0.0f, press_ - dt);
+}
+
+bool Dummy::Shove(const PressRules& rules)
+{
+    if (!Body().StartShove(rules)) return false;
+    holdBlock_ = pendingDodge_ = false;
+    comboTimer_ = -1.0f;
+    press_ = 0.0f;
+    sincePressed_ = 99.0f;
     return true;
 }
 

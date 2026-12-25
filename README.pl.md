@@ -12,6 +12,8 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `cebula_gracz_budowlaniec.glb`, `cebula_bohaterka_budowlaniec.glb` | strój budowlańca obu postaci |
 | `cebula_*_gornik_galowy.glb`, `cebula_*_gornik.glb` | stroje górników obu postaci: galowy (orkiestra górnicza) i roboczy |
 | `cebula_gracz_goral.glb`, `cebula_bohaterka_goralka.glb` | stroje Czarnych Górali z okolic Piwnicznej |
+| `cebula_gracz_harcerz.glb`, `cebula_bohaterka_harcerka.glb` | mundury harcerskie ZHR, dorośli instruktorzy |
+| `cebula_gracz_strazak.glb`, `cebula_bohaterka_strazaczka.glb` | stroje strażaków śląskiej OSP |
 | `cebula.glb` | poprzednia cebula, model tymczasowy bohaterki |
 | `dynia.glb` | przeciwnik (wariant): dynia z kijem |
 | `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
@@ -21,6 +23,7 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `burak_zaspany.glb` | przeciwnik (wariant): zaspany burak z brzuchem, z mieczem |
 | `butelka.glb` | butelka, którą rzucają przeciwnicy |
 | `apteczka.glb` | apteczka z pokonanego przeciwnika |
+| `strzykawka.glb` | strzykawka w dłoni przy użyciu apteczki |
 | `bronie/*.glb` + `bronie/bronie.ini` | bronie: miecz, kij, siekiera, łom, saperka, pistolet, karabin, strzelba, kilof, łopata, młot, ciupaga, miecz rycerski, miecz dwuręczny i ich ustawienia |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | dźwięki (wszystkie na licencji CC0), ich głośności i lista zdarzeń |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | obrazki przycisków pada (Kenney, CC0) i wybór zestawu |
@@ -43,12 +46,13 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Skok | Spacja | Krzyżyk / A |
 | Unik (2× szybko z kierunkiem ruchu = przewrót w tę stronę) | Ctrl / C | Kółko / B |
 | Atak (2× = combo) | LPM | Kwadrat / R1 |
+| Atak z góry (2× = dwa ciosy z góry) | atak w ruchu do przodu | tak samo |
 | Blok (wciśnięty w porę = parada) | PPM (trzymany) | L1 (trzymany) |
 | Wypad: pchnięcie bronią z doskokiem | unik w przód + atak (do 0,2 s, w dowolnej kolejności) | tak samo |
 | Kopnięcie: odpycha przeciwnika | trzymany blok + atak | tak samo |
 | Zmiana broni (nie w trakcie ciosu) | E = następna, 1–9 = konkretna | krzyżak w górę |
 | Koło broni (gra zwalnia, puszczenie wybiera): palna po lewej, biała po prawej | F trzymany + mysz | Trójkąt / Y trzymany + lewa gałka |
-| Koło broni: następna / poprzednia broń w kategorii | kółko myszy w dół / w górę | R1 / R2 |
+| Koło broni: następna / poprzednia broń w kategorii | kółko myszy w dół / w górę | R1 / L1 |
 | Broń palna: strzał | LPM | R1 |
 | Broń palna: celowanie znad ramienia | PPM (trzymany) | L2 (trzymany) |
 | Broń palna: blok | Q / środkowy przycisk (trzymany) | L1 (trzymany) |
@@ -56,15 +60,17 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Broń palna: przeładowanie (gra nie przeładowuje sama) | R | Kwadrat |
 | Lock na przeciwniku (przy kilku: ten najbliżej środka ekranu) | Q / środkowy przycisk (trzymany) | L2 (trzymany) |
 | Zoom | kółko myszy | krzyżak prawo / lewo |
-| Drzewko umiejętności (po rundzie otwiera się samo) | K | krzyżak w dół |
+| Użycie apteczki | H | krzyżak w dół |
+| Drzewko umiejętności (po rundzie otwiera się samo) | K | R3 |
 | Język | L | Share / Select |
 | Kursor myszy | TAB (Windows) | – |
 | Muzyka: następny utwór, włącz / wyłącz | N, M | – |
 | Wczytaj pliki .ini | F5 (Windows) | – |
 | Menu: ustawienia, sterowanie, gra od nowa, powrót do menu, wyjście | Esc | Options / Start |
 | Informacje do testowania (pokaż / ukryj) | F1 | – |
+| Znacznik w rejestrze walki | F2 (Windows) | – |
 
-Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, albo Czarnych Górali; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, Czarnych Górali, mundur harcerski ZHR albo strażaka OSP; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
 
 W menu w trakcie gry (Esc) „Zacznij od nowa” zaczyna od pierwszej walki tą samą postacią, na tej samej mapie, a „Powrót do menu” kończy rozgrywkę i wraca do wyboru postaci. Jedna rozgrywka to funkcja `Play` w `src/main.cpp`: jej stan to zmienne lokalne, więc nowe zmienne same się zerują.
 
@@ -99,17 +105,18 @@ W sekcji `[tempo]`: `baseMoveSpeed` i `baseAttackSpeed` działają na wszystkie 
 
 - Odnawianie rusza 1 s po ostatnim wysiłku. Dolna 1/3 paska odnawia się 3 razy szybciej, środkowa 2 razy szybciej, górna w tempie `stamina_odnawianie`.
 - Zwykły cios i unik można zrobić także wtedy, gdy staminy jest za mało: zabiera resztę i działa w pełni.
-- Stamina równa zero to wycieńczenie: pasek robi się czerwony i odlicza 2 s do startu odnawiania, który kończy wycieńczenie. Zwykłe ciosy są w tym czasie darmowe, ale zadają 1/5 obrażeń, trwają 2 razy dłużej i odbierają połowę skupienia. Unik też jest darmowy, ale o połowę krótszy (`wycienczenie_unik`) i nietykalny tylko przez pierwszą połowę (`wycienczenie_nietykalnosc`), a przewrotu nie ma. Blok pęka przy pierwszym ciosie. Kopnięcie działa jak zawsze bez staminy.
+- Stamina równa zero to wycieńczenie: pasek robi się czerwony i odlicza 2 s do startu odnawiania, który kończy wycieńczenie. Zwykłe ciosy są w tym czasie darmowe, ale zadają 1/5 obrażeń, trwają 2 razy dłużej i odbierają połowę skupienia. Gdy wycieńczenie kończy się w trakcie ciosu, cios od razu wraca do pełnego tempa. Unik też jest darmowy, ale o połowę krótszy (`wycienczenie_unik`) i nietykalny tylko przez pierwszą połowę (`wycienczenie_nietykalnosc`), a przewrotu nie ma. Blok pęka przy pierwszym ciosie. Kopnięcie działa jak zawsze bez staminy.
 - Pełny cios, kopnięcie i blok wstrzymują odnawianie, słabe ciosy nie. Kolejne przełamanie bloku nie zaczyna odliczania od nowa.
 
 Liczby: `stamina_*` i `wycienczenie_*`, osobno w `[gracz]` i `[przeciwnik]`.
 
 ### Drzewko umiejętności
 
-Runda to pokonanie całej puli przeciwników. Każda daje punkt umiejętności i po chwili otwiera drzewko, a gra pod nim stoi. Punktów nie trzeba wydawać od razu, okno otwiera też K albo krzyżak w dół.
+Runda to pokonanie całej puli przeciwników. Każda daje punkt umiejętności i po chwili otwiera drzewko, a gra pod nim stoi. Punktów nie trzeba wydawać od razu, okno otwiera też K albo R3.
 
 - Segment to cztery ścieżki po trzy punkty: siła ataku, szybkość ataku, stamina i zdrowie. Schodzą się w węźle, który daje bonus do wszystkiego.
 - Węzeł kosztuje jeden punkt. Otwiera go pełna dowolna ścieżka tego segmentu, a on otwiera następny segment. Segmentów jest pięć, do pominiętych punktów można wrócić.
+- Przy powrocie do gry okno pyta, czy zatwierdzić, czy cofnąć to, co przed chwilą wykupiono. Cofnięcie oddaje te punkty i zostaje w drzewku. Bonusy działają od zatwierdzenia, a zatwierdzonych nie da się już cofnąć.
 - Procenty sumują się i mnożą liczby z pliku ustawień i `bronie.ini`. Siła działa na ciosy, wypad, kopnięcie i strzały, szybkość także na szybkostrzelność.
 - Punkty zdrowia są na ekranie, gdzie `zycie = 10` to 100 punktów (`Player::HP_SHOWN`), więc +10 to jedno dodatkowe trafienie mieczem.
 - Razem ze staminą rośnie jej odnawianie, więc pełny pasek wraca tak samo długo.
@@ -119,9 +126,10 @@ Liczby, długość ścieżki i liczba segmentów: sekcja `[umiejetnosci]`. Kod: 
 
 ### Życie i apteczki
 
-Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szansą 30% upuszcza apteczkę, która oddaje 40% maks. życia. Podnosi się ją, wchodząc na nią. Przy pełnym życiu zostaje na ziemi na później. Po rundzie (cała pula pokonana) życie odnawia się do pełna.
+Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szansą 30% upuszcza apteczkę, która znika po 15 s. Podnosi się ją, wchodząc na nią, najwyżej 3 naraz. Leczy dopiero po użyciu: H / krzyżak w dół zaczyna dwusekundowy zastrzyk w udo, a na jego końcu wraca 40% maks. życia. Postać idzie wtedy wolno. Trafienie, blok, unik, skok i atak przerywają zastrzyk, a apteczka zostaje. Po rundzie (cała pula pokonana) życie odnawia się do pełna.
 
-- Liczby: `apteczka_szansa`, `apteczka_leczenie` i `runda_leczenie` w `[gra]`. Kod: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
+- Liczby: `apteczka_*` i `runda_leczenie` w `[gra]`. Zastrzyk trwa `apteczka_uzycie` / `apteczka_tempo` sekund. Przyszły bonus powinien mnożyć `Player::healSpeedBuff` (w `SkillTree::Apply`, trzeba go też dopisać do `SkillTree::Base`).
+- Kod: `src/Medkits.cpp` (leżące), `Player::StartHeal` i `ApplyHealPose` (zastrzyk, pozę liczy gra). Modele: `assets/apteczka.glb`, `assets/strzykawka.glb`.
 
 ### Pierwszeństwo bloku i uniku
 
@@ -133,6 +141,23 @@ Blok i unik gracza działają od razu, bez czekania na koniec własnej animacji.
 - Ogłuszenia od przeciwnika zostają: po trafieniu, sparowanym ciosie i przełamaniu bloku trzeba poczekać.
 - Po odbiciu od bloku nowy cios jest możliwy dopiero po 0,4 s, jak wcześniej.
 - `obrona_pierwsza` w `ustawienia.ini`: 1 w `[gracz]`, 0 w `[przeciwnik]` (przeciwnicy bez zmian). Kod: `Player::defenseFirst`.
+
+### Kierunek ciosu
+
+- O stronie ciosu decyduje wychylenie gałki (albo klawisze) w chwili wciśnięcia ataku: przód = cios z góry, bok = płaski w tę stronę, tył i środek = ukośny.
+- Drugi cios combo z gałką w inną stronę idzie w tamtą stronę. Kosztuje tyle samo i tak samo kończy combo.
+- Gałka może dojść do 0,08 s po przycisku. Atak wciśnięty w trakcie drugiego ciosu czeka na jego koniec, a unik i blok go kasują.
+- `atak_z_galki` w `ustawienia.ini`: 1 w `[gracz]`, 0 w `[przeciwnik]` (z ruchu postaci, combo zawsze w jedną stronę). Kod: `Player::StrikeFor`, `ComboFor`.
+
+### Rejestrator walki
+
+Gra zapisuje przebieg walki do `logi/walka_<data>.txt` obok pliku .exe (zostaje 10 ostatnich): przyciski, kierunek gałki, co stało się z każdym wciśniętym atakiem, animację i tempo ciosu, staminę, wycieńczenie i ogłuszenia. Wiersze z `!!` to miejsca do sprawdzenia, a F2 wstawia znacznik. Wyłącznik: `rejestr_walki = 0` w `[gra]`. Kod: `src/CombatLog.cpp`.
+
+### Cios z góry
+
+Atak w ruchu do przodu to pionowy cios znad głowy, a drugie wciśnięcie dodaje kolejny. Obrażenia, czas i koszt są takie jak przy ciosie ukośnym, który zostaje przy staniu i cofaniu się.
+
+- `atak_z_gory` w `ustawienia.ini`: 1 w `[gracz]` (cios z góry w ruchu do przodu), 2 = także stojąc, 0 = dawny ukośny. Animacja `Atak_Przod`, kod: `Player::overheadAttack`.
 
 ### Wypad i kopnięcie
 
@@ -179,8 +204,18 @@ Przeciwnik może rzucić butelką (z 4–12 m) albo zaatakować z doskoku (z 4�
 
 - Butelka leci tam, gdzie gracz stał w chwili rzutu. Omija ją unik albo bieg w bok, zatrzymuje blok i parada.
 - Doskok to przysiad z bronią nad głową, skok i cios przy lądowaniu. Miejsce lądowania jest ustalone w chwili wybicia. Blok jedną ręką go nie zatrzymuje (jak broni dwuręcznej), blok oburącz tak.
+- Doskok zabiera 2,5 razy tyle życia co zwykły cios tą bronią (`doskok_obrazenia`), np. siekierą 32 punkty ze 100, młotem 65.
 - Trafienie w trakcie zamachu przerywa oba ataki.
 - Liczby są w `ustawienia.ini`, sekcja `[dystans]`. Kod: `EnemyPool::UpdateRanged` (kto i kiedy), `Player::StartLeap` / `StartThrow` (ruch, bez animacji z Blendera), `src/Bottles.cpp` (butelki w locie). Model: `assets/butelka.glb`.
+
+### Odpychanie napierającego gracza
+
+Gdy gracz bez przerwy atakuje z bliska tego samego przeciwnika, ten odpycha go ręką i zaraz potem skacze za nim z doskoku. Szansa, że już odepchnął, rośnie równo od 0% po 1 s do 100% po 5 s napierania.
+
+- Napieranie to czas między kolejnymi ciosami (albo strzałami) z najwyżej 3 m, jeśli dzieli je do 1,5 s. Dłuższa przerwa zmniejsza licznik, samo stanie obok nic nie robi.
+- Odepchnięcie nie zabiera życia, przerywa cios gracza, a blok go nie zatrzymuje. Omija je unik. Ciosy gracza nie przerywają odpychania, kopnięcie tak.
+- Naraz odpycha jeden przeciwnik. Doskok po odepchnięciu nie kosztuje go staminy i nie czeka na zegar puli.
+- Liczby: `ustawienia.ini`, sekcja `[napieranie]` (`pewne_po = 0` wyłącza). Kod: `Dummy::TrackPress`, `EnemyPool::UpdateShove`, `Player::StartShove`, `PressRules.hpp`.
 
 ### Broń palna
 
@@ -220,6 +255,7 @@ Dodatek: `blender_plugins/claude_workdir/addons/claude_onionslasher_mapa.py`, pa
 - Obiekt między kamerą a graczem robi się półprzezroczysty (także kamienie i krzaki na zielonej arenie). Jak bardzo, mówi `krycie_przeszkod` w `[gra]`: 0 = niewidoczny, 1 = wyłączone. Kamerę przysuwają już tylko budynki (szersze niż 3,5 m) i niewidoczne ściany, przy `krycie_przeszkod = 1` także auta, kiosk i tramwaj. Kod: `src/SeeThrough.cpp`.
 - Kolor nieba i mgłę ustawia się osobno dla każdej mapy w panelu dodatku (Niebo, Mgła od / do). Dalej niż koniec mgły gra nic nie rysuje.
 - Mapa `kopalnia`: plac między budynkami, w tle szyby, taśmociągi i hałdy, wzorowane na kopalniach Bobrek, Centrum i Rozbark. Skrypt: `claude_workdir/maps/kopalnia/build_kopalnia.py`.
+- Mapa `remiza`: podwórze i ulica przed ceglaną remizą OSP w zmyślonym śląskim miasteczku, wokół małe domy. Przed bramą garażu stoi wóz strażacki Jelcz 002 na podwoziu Star 25. Skrypty: `claude_workdir/maps/remiza/build_remiza.py` i `claude_workdir/maps/woz_strazacki/build_woz.py`.
 - Kod: `src/GameMap.cpp`.
 
 ### Dźwięki

@@ -9,6 +9,7 @@
 #include "AnimPose.hpp"
 #include "GripRules.hpp"
 #include "GunRules.hpp"
+#include "PressRules.hpp"
 #include "RangedRules.hpp"
 #include "SpringBones.hpp"
 #include "Weapons.hpp"
@@ -35,6 +36,9 @@ class ThirdPersonCamera;
 //    ApplyTwoHandPose (bez animacji), a o liczbach decydują bronie.ini i GripRules.hpp
 //  - ataki dystansowe przeciwników: atak z doskoku i rzut butelką (StartLeap, StartThrow). Pozy też liczy
 //    gra, więc działają u każdej postaci i z każdą bronią
+//  - przeciwnik, na którego gracz za długo napiera, odpycha go ręką (StartShove, liczby w PressRules.hpp)
+//  - apteczka z zapasu: zastrzyk lewą ręką w udo (StartHeal), pozę też liczy gra. Leczy dopiero na końcu, a
+//    obrona, atak, skok i trafienie przerywają go bez straty apteczki
 //  - ogłuszona na dłużej (sparowany cios, przełamany blok) kiwa się i ma gwiazdki wokół głowy, patrz DazeStars.hpp
 //  - luźne elementy (bandana, włosy) poruszają się sprężynami, patrz SpringBones.hpp
 //  - po odrodzeniu postać wyłania się spod ziemi (appearTime), w tym czasie nie działa i jest nietykalna
@@ -54,6 +58,7 @@ public:
     float runSpeed    = 2.4f;   // m/s
     float attackMoveFactor = 0.5f;  // spowolnienie w trakcie ataku
     float blockMoveFactor  = 0.5f;  // spowolnienie w trakcie bloku
+    float healMoveFactor   = 0.5f;  // spowolnienie w trakcie zastrzyku z apteczki
     float acceleration = 10.0f;
     float turnSpeed   = 10.0f;  // rad/s
     float gravity     = 24.0f;  // m/s^2
@@ -70,6 +75,8 @@ public:
     float kickPushWeak = 1.1f;  // m, kopnięcie bez staminy (bez obrażeń)
     float maxHp       = 10.0f;
     static constexpr float HP_SHOWN = 10.0f;  // na ekranie życie jest 10 razy większe: maxHp 10 = 100 punktów
+    float healTime    = 2.0f;   // s, zastrzyk z apteczki
+    float healSpeedBuff = 1.0f; // mnożnik tempa zastrzyku (2 = dwa razy szybciej), miejsce na przyszłe bonusy
     float damageBuff  = 1.0f;   // mnożnik obrażeń ciosów i strzałów (umiejętności gracza)
     float hitRadius   = 0.6f;   // "beczka" trafienia (m)
     float hitHeightMin = 0.3f, hitHeightMax = 1.9f;
@@ -103,6 +110,11 @@ public:
     // 1 = blok i unik mają pierwszeństwo przed własnymi animacjami (gracz): przerywają cios w każdej chwili, wypad,
     // kopnięcie, odbicie od bloku i skok. Ogłuszenia od przeciwnika (trafienie, parada, przełamanie) zostają. 0 = po staremu
     float defenseFirst = 0.0f;
+    // Pionowy cios z góry zamiast ukośnego: 0 = nigdy, 1 = w ruchu do przodu, 2 = także stojąc
+    float overheadAttack = 0.0f;
+    // 1 = kierunek ciosu bierze się z wychylenia gałki / klawiszy w chwili wciśnięcia, także dla drugiego ciosu combo,
+    // a wciśnięcie w trakcie drugiego ciosu czeka na jego koniec (gracz). 0 = z ruchu postaci, combo zawsze w tę samą stronę
+    float stickAttacks = 0.0f;
     float axeScale     = 1.5f;   // powiększenie broni w grze (wokół chwytu)
     float appearTime   = 0.8f;   // s wyłaniania się spod ziemi po odrodzeniu (0 = od razu)
 
@@ -134,6 +146,16 @@ public:
     // Po zmianie ustawień (plik ustawienia.ini). reset = pełne życie i stamina
     void OnSettingsChanged(bool reset);
     void Heal(float amount);
+
+    // --- apteczki ---
+    int MedkitCount() const { return medkits_; }
+    void SetMedkits(int count) { medkits_ = count; }
+    // Zaczyna zastrzyk. false = nie ma apteczki, pełne życie albo nie teraz (np. w trakcie ciosu)
+    bool StartHeal();
+    bool IsHealing() const { return healTime_ >= 0.0f; }
+    float HealProgress() const { return IsHealing() ? std::fmin(healTime_ / std::fmax(healTime, 0.05f), 1.0f) : 0.0f; }
+    bool HealedThisFrame() const { return healed_; }  // zastrzyk skończony, apteczka zużyta; życie dodaje gra (Heal)
+    Matrix SyringeWorld() const;  // strzykawka w lewej dłoni: chwyt w (0,0,0), igła w stronę +Y
 
     // Lock na przeciwniku: postać patrzy na cel, unik w bok idzie po okręgu wokół celu
     void SetLock(bool on, Vector3 target) { lockOn_ = on; lockTarget_ = target; }
@@ -177,6 +199,12 @@ public:
     bool HoldsBottle() const { return IsThrowing() && throwTime_ < throwWindup_ && alive_; }
     bool ThrewThisFrame() const { return threw_; }
     Matrix ThrowHandWorld() const;  // butelka w dłoni: chwyt za szyjkę w (0,0,0), dno w stronę +Y
+    // Odepchnięcie napierającego gracza lewą ręką. Trafienia i krótkie ogłuszenie go nie przerywają, kopnięcie tak.
+    // false = nie teraz (własny cios, unik, długie ogłuszenie po paradzie albo przełamaniu bloku)
+    bool StartShove(const PressRules& rules);
+    bool IsShoving() const { return shoveTime_ >= 0.0f; }
+    bool ShoveThisFrame() const { return shoved_; }  // ręka właśnie doszła do końca
+    bool ShoveReaches(const Player& target) const;
     // Cios, którego nie zatrzyma blok ani parada jedną ręką: broń dwuręczna i doskok
     bool StrikePierces() const { return IsHeavy() || (IsLeaping() && leapPierces_); }
 
@@ -200,6 +228,7 @@ public:
     // Z której strony obrońcy nadchodzi nasz cios (0 lewa, 1 lewa góra, 2 prawa, 3 prawa góra), -1 = brak
     int ThreatSide() const;
     bool IsAttacking() const { return attacking_; }
+    bool IsOverhead() const { return attacking_ && (atk_.anim == AtkFwd1 || atk_.anim == AtkFwd2); }  // cios z góry
     bool IsLunging() const { return attacking_ && atk_.anim == Lunge; }
     bool IsKicking() const { return attacking_ && atk_.anim == Kick; }
     // Rodzaj bieżącego ataku: 0 prosty (ukośne combo), 1 z lewej (płaskie w lewo), 2 z prawej, 3 wypad; -1 brak (też kopnięcie)
@@ -208,6 +237,7 @@ public:
     // Czy starczy staminy na cały cios o tym koszcie (z mnożnikiem broni); AI nie bije na resztce
     bool CanAfford(float attackCost) const { return stamina_ >= attackCost * WeaponStamina(); }
     bool IsExhausted() const { return exhausted_; }
+    bool IsSlowed() const { return attacking_ && attackWeak_ && exhausted_; }  // cios w zwolnionym tempie wycieńczenia
     // 0..1: ile czekania na odnawianie staminy minęło w wycieńczeniu (HUD)
     float ExhaustedProgress() const { return exhaustedDelay > 0.0f ? std::fmin(sinceSpend_ / exhaustedDelay, 1.0f) : 1.0f; }
     // Mnożnik skupienia, które bieżący cios odbiera przeciwnikowi
@@ -216,6 +246,7 @@ public:
         return (weapon_ ? weapon_->focus : 1.0f) * (GripBonus() ? grip.focus : 1.0f) * (attackWeak_ ? exhaustedFocus : 1.0f);
     }
     bool IsStunned() const { return stun_ > 0.0f || recoil_ > 0.0f; }
+    bool IsBounced() const { return recoil_ > 0.0f; }  // własny cios odbity od bloku
     bool IsDazed() const { return dazed_ && alive_; }  // długie ogłuszenie, z gwiazdkami
     bool IsAlive() const { return alive_; }
     float Hp() const { return hp_; }
@@ -235,11 +266,29 @@ public:
     bool IsRolling() const { return rolling_; }
     std::string DebugState() const;
 
+    // --- rejestrator walki (CombatLog.cpp): co stało się z każdym wciśnięciem ataku ---
+    struct AttackNote {
+        enum Kind {
+            Started,   // zaczął się cios
+            Turned,    // cios na samym początku zmienił kierunek, bo gałka doszła chwilę po przycisku
+            Queued,    // czeka jako drugi cios combo
+            Waits,     // czeka na koniec drugiego ciosu
+            Buffered,  // czeka na koniec ogłuszenia
+            Lost,      // nic nie dał
+        } kind;
+        const char* what;  // nazwa animacji, przy Lost powód
+    };
+    bool recordAttacks = false;
+    std::vector<AttackNote> TakeAttackNotes() { std::vector<AttackNote> n; n.swap(attackNotes_); return n; }
+    const char* AttackName() const;  // animacja bieżącego ciosu, "" = nie atakuje
+    float AttackTempo() const { return AttackSpeed(); }  // 1 = tempo z animacji
+
     // --- dźwięki: co wydarzyło się od ostatniego odczytu (GameSounds.cpp) ---
     enum SoundEvent : unsigned {
         SndStep = 1 << 0, SndRunStep = 1 << 1, SndDodge = 1 << 2, SndRoll = 1 << 3, SndJump = 1 << 4, SndLand = 1 << 5,
         SndAppear = 1 << 6, SndSwing = 1 << 7, SndLunge = 1 << 8, SndKick = 1 << 9, SndFall = 1 << 10,
-        SndLeap = 1 << 16, SndSlam = 1 << 17, SndThrowReady = 1 << 18, SndThrow = 1 << 19,
+        SndLeap = 1 << 16, SndSlam = 1 << 17, SndThrowReady = 1 << 18, SndThrow = 1 << 19, SndShove = 1 << 20,
+        SndHealStart = 1 << 21, SndInject = 1 << 22,
         SndShot = 1 << 11, SndMagOut = 1 << 12, SndMagIn = 1 << 13, SndBolt = 1 << 14, SndEmpty = 1 << 15,
     };
     unsigned TakeSoundEvents() { const unsigned e = soundEvents_; soundEvents_ = 0; return e; }
@@ -263,6 +312,7 @@ private:
         BlockL, BlockLHigh, BlockR, BlockRHigh,
         RollF, RollB, RollL, RollR,
         Lunge, Kick,
+        AtkFwd1, AtkFwd2,  // cios z góry i powtórzenie; oba z jednej animacji Atak_Przod
         Leap,  // bez animacji: nogi ze Skoku, ręce i tułów liczy LeapHold
         Count
     };
@@ -322,8 +372,23 @@ private:
     AttackInfo atk_{};
     float atkTime_ = 0.0f;
     bool comboQueued_ = false;
+    A comboNext_ = Count;           // cios, który czeka w kolejce
+    bool nextWaits_ = false;        // atak wciśnięty w trakcie drugiego ciosu, wykona się zaraz po nim
+    Vector2 strikeMove_{0, 0};      // wychylenie z chwili wciśnięcia ataku
+    enum class Press { None, Strike, Combo, Next } press_ = Press::None;  // do czego poszło ostatnie wciśnięcie
+    static const AttackInfo& FirstStrike(A anim);
+    static A Family(A anim);        // pierwszy cios tego samego rodzaju
+    A StrikeFor(Vector2 move) const;
+    A ComboFor(Vector2 move) const;
+    void BeginStrike(A anim);
+    void TurnStrike(const InputState& in);
+    std::vector<AttackNote> attackNotes_;
+    void Note(AttackNote::Kind kind, const char* what) { if (recordAttacks) attackNotes_.push_back({kind, what}); }
+    const char* LostBecause(const InputState& in) const;
+    float comboFrom_ = 0.0f;  // s, w tej chwili pierwszego ciosu z góry zaczął się drugi
     bool hitThisFrame_ = false;
     bool swingStarted_ = false;
+    bool swingHeard_ = false;       // świst tego zamachu już był
     float atkFadeIn_ = 1.0f;
     float attackPaid_ = 0.0f;       // stamina wydana na bieżący pierwszy cios
     float sinceAttackPress_ = 99.0f;
@@ -375,6 +440,7 @@ private:
     Hold SwingHold(float k) const;
     Hold LungeHold(float t) const;
     void ApplyTwoHandPose(float dt);
+    Quaternion AboveGround(Vector3 pos, Quaternion rot, bool ahead = false) const;
     void RotateTorso(Quaternion turn);  // tułów z głową i rękami, nogi zostają
     // Ramię i przedramię sięgają do punktu (wynik w tmp_). Zwraca obrót dłoni
     Quaternion ReachArm(const int* arm, Vector3 target, Vector3 pole, float stretch = 1.0f);
@@ -392,8 +458,8 @@ private:
     float specialTime_ = 0.0f;
     void SampleSpecial();           // poza ciosu specialAnim_ w chwili specialTime_ do tmp_
     LocalPose cutPose_;             // poza z chwili przerwania ruchu blokiem albo unikiem, szybko gaśnie
-    float cutFade_ = 0.0f;
-    void CutPose();
+    float cutFade_ = 0.0f, cutTime_ = 0.08f;
+    void CutPose(float seconds);
     LocalPose basePose_, fromPose_; // ostatnia poza bez fizyki i poza z chwili startu ciosu
 
     // doskok (czasy w s ciosu, liczone od początku przysiadu)
@@ -403,6 +469,7 @@ private:
     Vector3 leapTarget_{0, 0, 0};
     float leapReach_ = 0.0f;        // m, najdłuższy skok
     Hold LeapHold(float t) const;
+    Hold ChopHold(float fall, float lean) const;
 
     // rzut butelką
     float throwTime_ = -1.0f;       // s od początku zamachu, -1 = nie rzuca
@@ -411,6 +478,25 @@ private:
     bool threw_ = false;
     void UpdateThrow(float dt);
     void ApplyThrowPose(float dt);
+
+    // odepchnięcie
+    float shoveTime_ = -1.0f;       // s od początku zamachu, -1 = nie odpycha
+    float shoveWindup_ = 0.22f;
+    float shoveW_ = 0.0f;           // waga pozy
+    bool shoved_ = false;
+    void UpdateShove(float dt);
+    void ApplyShovePose(float dt);
+
+    // apteczka
+    int medkits_ = 0;
+    float healTime_ = -1.0f;        // s zastrzyku razy tempo, -1 = nie leczy się
+    bool healed_ = false;
+    float healW_ = 0.0f;            // waga pozy
+    float healPhase_ = 0.0f;        // ostatni postęp ruchu (poza gaśnie z tego miejsca)
+    Vector3 needle_{0, -1, 0};      // dokąd patrzy igła (przestrzeń modelu)
+    int shinBone_ = -1;             // lewa łydka, razem z udem wyznacza miejsce zastrzyku
+    void UpdateHeal(const InputState& in, float dt);
+    void ApplyHealPose(float dt);
 
     // blok
     bool blocking_ = false;
@@ -471,7 +557,7 @@ private:
     float AttackSpeed() const  // kopnięcie i doskok nie zależą od broni; dolna granica, żeby cios zawsze się skończył
     {
         return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * (weapon_ && !IsKicking() && !IsLeaping() ? weapon_->speed * (GripBonus() ? grip.speed : OneHandMelee() ? std::fmax(oneHandAttackSpeedBuff, 0.1f) : 1.0f) : 1.0f) *
-               (attackWeak_ ? std::fmax(exhaustedSpeed, 0.1f) : 1.0f);
+               (attackWeak_ && exhausted_ ? std::fmax(exhaustedSpeed, 0.1f) : 1.0f);
     }
     bool OneHandMelee() const { return weapon_ && !HasGun() && !IsTwoHanded(); }
     bool GripBonus() const { return IsTwoHanded() && !HasGun() && !IsHeavy(); }  // broń jednoręczna w obu rękach

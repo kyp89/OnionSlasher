@@ -16,9 +16,10 @@ struct InputState {
     bool lock = false;          // trzymany: lock na przeciwniku, z bronią palną celowanie
     bool nextWeapon = false;    // wciśnięty w tej klatce: następna broń
     bool reload = false;        // R / Kwadrat (tylko z bronią palną): przeładowanie
+    bool heal = false;          // H / krzyżak w dół wciśnięty w tej klatce: apteczka
     bool grip = false;          // Trójkąt / F puszczony szybko: broń w jednej albo w obu rękach
     bool wheel = false;         // Trójkąt / F trzymany: koło broni
-    int wheelStep = 0;          // przy otwartym kole broni: 1 = następna broń (R1, kółko w dół), -1 = poprzednia (R2, kółko w górę)
+    int wheelStep = 0;          // przy otwartym kole broni: 1 = następna broń (R1, kółko w dół), -1 = poprzednia (L1, kółko w górę)
     int weaponSlot = -1;        // 0..8 = wybrana broń z listy (klawisze 1-9), -1 = brak
     Vector2 aimMouse{0.0f, 0.0f};  // ruch myszy w tej klatce (piksele, y w górę)
     Vector2 aimStick{0.0f, 0.0f};  // lewa gałka w kole broni (y w górę)
@@ -41,8 +42,8 @@ private:
     float release_ = 0.0f;
 };
 
-// R1 / R2 przy kole broni. Przycisk wciśnięty przy otwartym kole zmienia broń i aż do puszczenia nie strzela
-// ani nie włącza biegu, także po zamknięciu koła. Przytrzymany już wcześniej nie zmienia broni.
+// R1 / L1 przy kole broni. Przycisk wciśnięty przy otwartym kole zmienia broń i aż do puszczenia nie strzela
+// ani nie blokuje, także po zamknięciu koła. Przytrzymany już wcześniej nie zmienia broni.
 class WheelButton {
 public:
     bool Update(bool down, bool wheel);  // true = wciśnięty w tej klatce przy otwartym kole

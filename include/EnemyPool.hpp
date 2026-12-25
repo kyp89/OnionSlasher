@@ -37,6 +37,10 @@ public:
     void SetRules(float fightsPerExtra, float maxAtOnce) { fightsPerExtra_ = (int)fightsPerExtra; maxAtOnce_ = (int)maxAtOnce; }
     void SetRanged(const RangedRules& rules) { ranged_ = rules; }
     const RangedRules& Ranged() const { return ranged_; }
+    void SetPress(const PressRules& rules) { press_ = rules; }
+    const PressRules& Press() const { return press_; }
+    // Przeciwnik i właśnie odepchnął gracza: może od razu skoczyć za nim
+    void OnShoveLanded(int i);
     void OnSettingsChanged(bool reset);
 
     void Update(const Player& target, float dt);
@@ -76,6 +80,11 @@ private:
     float rangedWait_ = 0.0f;                   // s czekania na kogoś w dobrej odległości
     bool rangedSecond_ = false;                 // następny może zacząć, zanim poprzedni skończy
     void UpdateRanged(const Player& target, float dt);
+    // Odepchnięcie napierającego gracza i doskok zaraz po nim, poza zegarem ataków dystansowych
+    PressRules press_;
+    Dummy* leaper_ = nullptr;                   // odepchnął i czeka na doskok
+    float leaperTime_ = 0.0f;                   // s, przez które jeszcze może go zacząć
+    void UpdateShove(const Player& target, float dt);
     bool LaneClear(int from, Vector3 to) const; // nic nie stoi na drodze: ani ściana, ani inny przeciwnik
 
     // Pokonany leży jeszcze chwilę na arenie, potem znika i czeka na koniec puli

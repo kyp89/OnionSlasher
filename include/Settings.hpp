@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "PressRules.hpp"
 #include "RangedRules.hpp"
 #include "Skills.hpp"
 
@@ -20,13 +21,17 @@ struct GameSettings {
     float roundHeal = 1.0f;          // część maks. życia odnawiana po rundzie
     float medkitChance = 30.0f;      // % szans, że pokonany przeciwnik upuści apteczkę
     float medkitHeal = 0.4f;         // część maks. życia, którą oddaje apteczka
+    float medkitLife = 15.0f;        // s, po których leżąca apteczka znika (0 = nigdy)
+    float medkitMax = 3.0f;          // tyle apteczek naraz może nosić gracz
     float fightsPerExtra = 3.0f;     // co ile walk dochodzi dodatkowy przeciwnik (0 = zawsze jeden)
     float maxEnemies = 6.0f;         // najwyżej tylu naraz (i nie więcej niż różnych wyglądów)
+    float combatLog = 1.0f;          // 1 = rejestrator walki (CombatLog)
     float hiddenOpacity = 0.3f;      // krycie obiektu, który zasłania gracza (1 = zawsze zwykły)
     float hipCone = 20.0f;           // strzał bez celowania: szukanie przeciwnika, stopnie
     float aimSnap = 35.0f;           // początek celowania: obrót kamery do przeciwnika, stopnie
     float aimSensitivity = 0.5f;     // czułość kamery przy celowaniu
     RangedRules ranged;              // ataki dystansowe przeciwników
+    PressRules press;                // odpychanie napierającego gracza
     SkillRules skills;               // drzewko umiejętności gracza
     float wheelSpeed = 0.2f;         // tempo gry przy otwartym kole broni
 };

@@ -47,14 +47,22 @@ struct Strings {
     const char* defeated;
     const char* dodged;
     const char* kicked;
+    const char* shoved;            // przeciwnik odepchnął gracza
     const char* missed;
     const char* focusLossFmt;      // %d
     const char* medkitFmt;         // %d
     const char* roundHealed;       // życie po rundzie
     const char* fullHealth;        // apteczka przy pełnym życiu
+    const char* medkitPickedFmt;   // %d %d (ile ma, ile może mieć)
+    const char* medkitsFullFmt;    // %d
+    const char* noMedkits;
+    const char* healing;           // nad paskiem zastrzyku
+    const char* medkitKey;         // przy liczniku apteczek
     const char* dummyLabelFmt;     // %d
 
     // Ustawienia
+    const char* logMarked;         // F2: znacznik w rejestrze walki
+    const char* logOff;
     const char* settingsLoadedFmt; // %d %s
     const char* settingsUnknown;
     const char* settingsMissingFmt;// %s
@@ -66,7 +74,7 @@ struct Strings {
     const char* chooseHero;
     const char* heroNames[2];      // kolejność jak w HeroRoster
     const char* heroPlaceholder;   // brak pliku modelu
-    const char* lookNames[2][7];   // [postać][wygląd], kolejność jak w HeroRoster
+    const char* lookNames[2][9];   // [postać][wygląd], kolejność jak w HeroRoster
     const char* heroHint;          // sterowanie na tym ekranie
 
     // Menu wyboru mapy
@@ -105,6 +113,11 @@ struct Strings {
     const char* skillNeedsHub;
     const char* skillNeedsPathFmt; // %d
     const char* skillsHint[SKILL_HINT_LINES];
+    const char* skillsAsk;         // pytanie przy powrocie do gry
+    const char* skillsAskInfo;
+    const char* skillsAccept;
+    const char* skillsUndo;
+    const char* skillsAskHint;
     const char* skillGainedFmt;    // %d
     const char* skillsToastFmt;    // %d
 };

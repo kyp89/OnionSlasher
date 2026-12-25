@@ -19,7 +19,7 @@ struct RangedRules {
     float leapMin = 4.0f, leapMax = 5.0f;     // m od gracza
     float leapWindup = 0.5f;                  // s przysiadu z bronią nad głową
     float leapFlight = 0.5f;                  // s lotu
-    float leapDamage = 1.6f;                  // mnożnik obrażeń broni
+    float leapDamage = 2.5f;                  // mnożnik obrażeń broni
     float leapCost = 20.0f;                   // staminy
     float leapPierces = 1.0f;                 // 1 = blok jedną ręką nie zatrzyma doskoku (jak broni dwuręcznej)
 };

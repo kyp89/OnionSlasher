@@ -171,6 +171,7 @@ Dopisuj tu każdy asset, który trafi do `assets`. Z tej tabeli powstaną napisy
 | `pusty` | Gun Reload Sound Effects | BMacZero | [strona](https://opengameart.org/content/gun-reload-sound-effects) | CC0 | wycięto pojedyncze odgłosy, mono, wyrównano głośność | 24.12.2026 |
 | `szklo_*` | 75 CC0 breaking / falling / hit sfx | rubberduck | [strona](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | CC0 | przycięto, mono, wyrównano głośność | 24.12.2026 |
 | `apteczka` | własny, wyliczony skryptem | Claude (`claude_workdir\tools\zrob_dzwiek_apteczka.py`) | – | bez ograniczeń | – | 25.12.2026 |
+| `strzykawka` | własny, wyliczony skryptem | Claude (`claude_workdir\tools\zrob_dzwiek_strzykawka.py`) | – | bez ograniczeń | – | 25.12.2026 |
 
 Wszystkie pliki leżą w `assets/dzwieki`. Licencję CC0 każdej paczki sprawdzono na jej stronie w dniu pobrania. Podawanie autorów nie jest wymagane, ale StarNinjas i Kenney o nie proszą, więc warto ich dopisać do napisów końcowych.
 
@@ -280,6 +281,14 @@ Wymiary pochodzą z samych rysunków. Długość, szerokość, wysokość, rozst
 - Polonez Caro z 1994 r., autor Pitak, 2011: [przód](https://commons.wikimedia.org/wiki/File:FSO_Polonez_Caro_1.5_GLE_produced_in_1994_-_green_(front).jpg), [tył](https://commons.wikimedia.org/wiki/File:FSO_Polonez_Caro_1.5_GLE_produced_in_1994_-_green.jpg)
 - [Wnętrze Poloneza Caro z 1996 r.](https://commons.wikimedia.org/wiki/File:FSO_Polonez_Caro_-_wn%C4%99trze.jpg), autor LechitaPL, 2018
 
+### Wóz strażacki na Starze 25 i remiza – wzorce
+
+**Model z 25.12.2026:** `claude_workdir\maps\woz_strazacki\woz_strazacki.blend`, zrobiony od zera. Zdjęć nie pobrano i nie ma ich w plikach gry.
+
+- [Jelcz 002 N-752, GBM 2/8, na podwoziu Star A25P](https://prl998.pl/pokazsamochod.php?id=45): 6720 × 2315 × 2710 mm, rozstaw osi 3850 mm, lata 1964–1966, zdjęcie z przodu i boku (główny wzór).
+- [Jelcz 002 w Mrągowie](https://polska-org.pl/7693368,foto.html): białe błotniki i zderzak, krata, okna. Autor Dawid Galus.
+- [Dawna siedziba straży w Bytomiu](https://fotopolska.eu/1474525,foto.html): czerwone bramy w łukach i pasy ciemnej cegły, wzór do remizy. Autor Eugeniusz S., CC BY-NC 3.0.
+
 ## Tekstury i materiały
 
 Do uzupełnienia.
@@ -292,6 +301,6 @@ Do uzupełnienia.
 
 | Plik w grze | Tytuł | Autor | Link | Licencja | Zmiany | Data pobrania |
 |---|---|---|---|---|---|---|
-| `przyciski/ps/*.png`, `przyciski/xbox/*.png` | Input Prompts 1.5A | Kenney | [strona](https://kenney.nl/assets/input-prompts) | CC0 | wybrano 2 × 16 obrazków 128 × 128 i zmieniono nazwy plików | 24.12.2026 |
+| `przyciski/ps/*.png`, `przyciski/xbox/*.png` | Input Prompts 1.5A | Kenney | [strona](https://kenney.nl/assets/input-prompts) | CC0 | wybrano 2 × 18 obrazków 128 × 128 i zmieniono nazwy plików | 24.12.2026 |
 
 Pliki leżą w `assets/przyciski`, razem z licencją. Cała paczka to `kenney_input-prompts_1.5.zip` w tym folderze. Ma też Steam Decka, Nintendo Switch oraz klawiaturę i mysz. Wersja z OpenGameArt nie ma przycisków PlayStation.

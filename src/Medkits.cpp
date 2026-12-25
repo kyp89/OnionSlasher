@@ -14,20 +14,25 @@ constexpr float kDropDistance = 0.9f;  // m od pokonanego, żeby nie leżała po
 constexpr float kPickup = 1.0f;        // m od środka postaci
 constexpr float kHover = 0.42f;        // m nad ziemią
 constexpr float kSpin = 1.6f;          // rad/s
+constexpr float kBlink = 4.0f;         // s przed zniknięciem zaczyna migać
 constexpr Color kGlow = {90, 235, 120, 255};
 } // namespace
 
-bool Medkits::Load(const std::string& glb, Shader shader)
+bool Medkits::Load(const std::string& glb, const std::string& syringeGlb, Shader shader)
 {
     model_ = LoadModel(glb.c_str());
-    for (int i = 0; i < model_.materialCount; ++i) model_.materials[i].shader = shader;
-    return model_.meshCount > 0;
+    syringe_ = LoadModel(syringeGlb.c_str());
+    for (Model* m : {&model_, &syringe_})
+        for (int i = 0; i < m->materialCount; ++i) m->materials[i].shader = shader;
+    return model_.meshCount > 0 && syringe_.meshCount > 0;
 }
 
 void Medkits::Unload()
 {
-    if (model_.meshCount > 0) UnloadModel(model_);
-    model_ = Model{};
+    for (Model* m : {&model_, &syringe_}) {
+        if (m->meshCount > 0) UnloadModel(*m);
+        *m = Model{};
+    }
     Clear();
 }
 
@@ -43,7 +48,7 @@ bool Medkits::TryDrop(Vector3 body, const GameMap& map, float chance)
     return true;
 }
 
-Medkits::Event Medkits::Update(Player& player, float heal, float dt)
+Medkits::Event Medkits::Update(Player& player, int carry, float life, float dt)
 {
     Event event = Event::None;
     for (size_t i = 0; i < kits_.size();) {
@@ -53,26 +58,37 @@ Medkits::Event Medkits::Update(Player& player, float heal, float dt)
             k.landed = true;
             audio::PlayAt("apteczka_spada", k.to);
         }
-        const Vector3 p = player.Position();
-        const bool onIt = k.landed && player.IsAlive() && std::hypot(p.x - k.to.x, p.z - k.to.z) < kPickup;
-        if (onIt && player.Hp() < player.maxHp) {
-            player.Heal(player.maxHp * heal);
-            audio::PlayAt("apteczka", k.to);
+        k.left = life > 0.0f ? kFlight + life - k.t : 1e9f;  // liczone od upadku na ziemię
+        if (k.left <= 0.0f) {
             kits_.erase(kits_.begin() + (std::ptrdiff_t)i);
-            event = Event::Healed;
             continue;
         }
-        if (onIt && !k.touched && event == Event::None) event = Event::FullHealth;
+        const Vector3 p = player.Position();
+        const bool onIt = k.landed && player.IsAlive() && std::hypot(p.x - k.to.x, p.z - k.to.z) < kPickup;
+        if (onIt && player.MedkitCount() < carry) {
+            player.SetMedkits(player.MedkitCount() + 1);
+            audio::PlayAt("apteczka", k.to);
+            kits_.erase(kits_.begin() + (std::ptrdiff_t)i);
+            event = Event::Picked;
+            continue;
+        }
+        if (onIt && !k.touched && event == Event::None) event = Event::Full;
         k.touched = onIt;
         ++i;
     }
     return event;
 }
 
-void Medkits::Draw() const
+void Medkits::Draw(const Player& player) const
 {
+    if (player.IsHealing() && syringe_.meshCount > 0) {
+        Model m = syringe_;
+        m.transform = player.SyringeWorld();
+        DrawModel(m, {0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
+    }
     if (model_.meshCount == 0) return;
     for (const Kit& k : kits_) {
+        if (k.left < kBlink && std::fmod(k.left, 0.4f) < 0.15f) continue;
         const float f = std::fmin(k.t / kFlight, 1.0f);
         Vector3 at = Vector3Lerp(k.from, {k.to.x, kHover, k.to.z}, f);
         at.y += 4.0f * kFlightHeight * f * (1.0f - f);

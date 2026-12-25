@@ -1,0 +1,189 @@
+﻿COOP NA DWÓCH GRACZY - ROZEZNANIE
+25.12.2026. Tylko przegląd możliwości, w kodzie gry nic nie zmieniono.
+
+
+1. WNIOSEK
+
+Da się to zrobić, ale to największa zmiana w grze do tej pory.
+Sam kod do wysłania znajomemu jest łatwiejszą częścią. Trudne są dwie rzeczy:
+drugi gracz w kodzie, który zakłada jednego, oraz parady i uniki przy opóźnieniu sieci.
+
+  Część                                          Trudność (1-5)
+  Drugi gracz w rozgrywce                        4
+  Podzielony ekran i drugi pad                   3
+  Połączenie, pokój i kod                        2-3
+  Zgodny stan gry na dwóch komputerach           4
+  Płynna walka mimo opóźnienia (parady, uniki)   5
+  Menu, rozłączenia, pauza, wspólne rundy        3
+
+Skala to moja ocena po przeczytaniu kodu, nie pomiar.
+
+Zalecana kolejność:
+  1) dwóch graczy na jednym komputerze, podzielony ekran,
+  2) gra przez sieć po wpisaniu adresu IP, bez kodu,
+  3) kod pokoju,
+  4) dopracowanie walki przy opóźnieniu.
+Po każdym etapie jest coś do zagrania i można przestać.
+
+
+2. CO JEST W KODZIE DZISIAJ
+
+Dobrze przygotowane:
+- Player to wspólna klasa gracza i przeciwników, a steruje nią InputState.
+  Drugi gracz może więc być kolejnym obiektem Player, a jego sterowanie
+  może przyjść z drugiego pada albo z sieci.
+- Stan jednej rozgrywki siedzi w funkcji Play() w main.cpp, w zmiennych lokalnych.
+- Kamera, drzewko umiejętności i Shooting to osobne klasy, można mieć po dwie sztuki.
+
+Do przerobienia:
+- main.cpp, Play(): dostaje jednego gracza. Lock, celowanie, amunicja, punkty
+  umiejętności, napisy i paski są liczone raz. "player" jest w 105 liniach pliku.
+- Dummy i EnemyPool: Update() dostaje jeden cel. Trzeba dodać wybór, kogo
+  przeciwnik atakuje i kiedy zmienia cel. Dotyczy to też rzutów, doskoków
+  i miejsc pojawiania się.
+- Dummy pamięta ostatni cios gracza po numerze (decidedSwing_). Przy dwóch
+  graczach numery się pomylą, więc trzeba je trzymać osobno.
+- Auto-blok: EnemyPool::ThreatSide() bierze najbliższy cios od kogokolwiek.
+  Przy dwóch graczach musi pomijać ciosy wymierzone w kolegę.
+- Bottles i Medkits sprawdzają trafienie i podniesienie dla jednego gracza.
+- GameInput bierze pierwszy znaleziony pad i łączy go z klawiaturą.
+- HeroRoster ma jeden model na każdy wygląd. Dwóch graczy z tą samą postacią
+  i tym samym strojem wymaga wczytania drugiej kopii.
+- Zatrzymanie po paradzie i zwolnienie przy kole broni działają na całą grę.
+  Trzeba ustalić, czy mają dotyczyć obu graczy.
+- Menu ustawień i drzewko zatrzymują grę własną pętlą. Przez sieć tak się nie da,
+  bo przestaje działać połączenie.
+- Następna pula przychodzi sama. W coopie przyda się "obaj gotowi" po drzewku.
+
+
+3. KAMERA PRZY JEDNYM KOMPUTERZE
+
+Lepszy jest podzielony ekran niż wspólna kamera. Postać patrzy tam, gdzie kamera,
+a lock i celowanie znad ramienia same nią obracają. Jedna wspólna kamera wymagałaby
+innego sterowania i osobnego celowania. (Wcześniej na czacie padła propozycja
+wspólnej kamery. Po przeczytaniu kodu ją wycofuję.)
+
+Koszt: świat rysuje się dwa razy na klatkę. Wydajności nie mierzyłem.
+Przezroczyste przeszkody trzeba liczyć osobno dla każdej kamery.
+
+
+4. JAK DZIAŁAŁABY GRA PRZEZ SIEĆ
+
+Host prowadzi grę: przeciwnicy, losowania, rundy, apteczki. Gość wysyła swoje
+ruchy, a dostaje stan świata, na początek np. 20-30 razy na sekundę.
+
+- Własna postać gościa musi reagować od razu, bez czekania na hosta.
+- Przeciwnicy i host są u gościa pokazywani z małym opóźnieniem, za to płynnie.
+- Danych jest mało: 8 postaci po ok. 40 bajtów, 30 razy na sekundę, to ok. 10 KB/s
+  (szacunek).
+- Wartości z ustawienia.ini i bronie.ini muszą być takie same, więc host je wysyła.
+
+Parady to najtrudniejsze miejsce. Okno parady to 0,15 s. Gdyby o wszystkim
+decydował host, przy pingu 60 ms gość widziałby cios ok. 0,1 s za późno (30 ms drogi
+i ok. 70 ms wygładzania), a jego blok szedłby do hosta kolejne 30 ms.
+Prawie całe okno znika.
+
+Propozycja: o tym, czy gość dostał cios, zablokował, sparował albo uniknął, decyduje
+komputer gościa i wysyła hostowi wynik. Resztę liczy host. To otwiera drogę do
+oszukiwania, ale w grze ze znajomymi to nie problem.
+(To poprawka do wcześniejszej odpowiedzi, w której host liczył całą walkę.)
+
+Odradzam rozwiązanie, w którym oba komputery liczą tę samą grę i wymieniają tylko
+przyciski (lockstep, rollback). Gra liczy z długością klatki zależną od komputera
+i losuje w wielu miejscach, więc obie wersje szybko by się rozjechały.
+
+
+5. KOD DLA ZNAJOMEGO: CZYM TO ZROBIĆ
+
+A) Epic Online Services (EOS)
+   + Bezpłatne, bez opłat za hosting [1].
+   + Gdy połączenie bezpośrednie się nie uda, dane idą przez przekaźnik Epica [2].
+     Nikt nie ustawia routera.
+   + Gracz nie potrzebuje konta Epic, wystarczy identyfikator urządzenia [3].
+   + Kod: gra losuje np. 6 znaków, zapisuje je jako cechę pokoju, a znajomy
+     wyszukuje pokój po tej cesze [4]. Nowy pokój jest widoczny w wyszukiwaniu
+     do 3 s po utworzeniu [4].
+   - Trzeba założyć konto deweloperskie i dołączyć bibliotekę DLL.
+   - Nie sprawdziłem, czy SDK łączy się z naszym MinGW ani jakie ma limity.
+
+B) Steam
+   + Pokoje do 250 osób [5], przekaźnik Valve ukrywa adresy IP [6].
+   + Zaproszenie z listy znajomych jest wygodniejsze niż kod. Kod też da się zrobić.
+   - Gracze muszą mieć Steam, a gra swoją stronę: 100 USD za grę, do odzyskania
+     po 1000 USD przychodu [7].
+
+C) Steam Remote Play Together
+   Gra działa tylko u hosta, a znajomy dostaje obraz i steruje swoim padem.
+   + Nie wymaga własnego kodu sieciowego, wystarczy coop na jednym komputerze.
+   + Grę musi mieć tylko host [8]. Można zaprosić linkiem kogoś bez Steam [9].
+   - Gra musi być na Steam z oznaczonym lokalnym coopem [8].
+   - Znajomy widzi podzielony ekran, a każdy jego ruch ma opóźnienie obrazu,
+     więc parady będą dla niego trudniejsze.
+
+D) NutBlast (mała biblioteka C++ na WebRTC)
+   + Pokój ma od razu numer, czyli gotowy kod. Dodaje się ją w CMake kilkoma
+     liniami. Działa na Windows, Linux i w przeglądarce [10].
+   - Projekt hobbystyczny, korzysta z publicznego serwera autorów. Dobry na próbę,
+     ryzykowny jako podstawa wydanej gry.
+
+E) Samo IP, bez usług
+   Dobre do testów w domu i na jednym komputerze. Przez internet host musiałby
+   zwykle ustawić router, więc nie spełnia założenia "wysyłam kod i gramy".
+
+Mój wybór: E do testów, potem A. Jeśli gra i tak trafi na Steam, to B zamiast A,
+a C można włączyć prawie za darmo zaraz po etapie 1.
+Połączenie warto schować za jedną małą klasą, żeby dało się zmienić usługę.
+
+
+6. ETAPY
+
+Etap 1. Dwóch graczy na jednym komputerze
+  Lista graczy zamiast jednego, wybór celu przez wrogów, podzielony ekran, dwa pady,
+  dwa zestawy pasków, dwa drzewka. Największa przeróbka istniejącego kodu.
+  Pokaże, czy we dwóch jest fajnie, zanim powstanie sieć.
+
+Etap 2. Sieć po IP
+  Host i gość jako dwa okna na jednym komputerze, z udawanym opóźnieniem 50-150 ms.
+
+Etap 3. Kod pokoju
+  Ekrany "Załóż grę" i "Dołącz", kod, rozłączenie, wersja gry zgodna u obu.
+
+Etap 4. Dopracowanie
+  Parady, uniki, strzały, trafienia i dźwięki przy opóźnieniu.
+
+Jeśli zależy Ci tylko na grze przez internet, podzielony ekran można pominąć.
+Reszta etapu 1 i tak jest potrzebna.
+
+Kiedy zacząć: jeśli coop ma być na pewno, etap 1 lepiej zrobić przed sklepem
+i kolejnymi systemami, bo każdy nowy system dla jednego gracza to dodatkowa
+przeróbka. Wcześniej trzeba zapisać obecny stan w git (według notatek grudniowe
+zmiany nie są zacommitowane).
+
+
+7. DO TWOJEJ DECYZJI (gdyby coop miał powstać)
+
+- Tylko przez internet, czy też na jednym komputerze?
+- Czy gra ma trafić na Steam? Od tego zależy wybór między Epic a Steam.
+- Co po śmierci jednego: podnoszenie przez kolegę, powrót po rundzie czy od razu?
+- Apteczka dla tego, kto podniesie, czy dla obu?
+- Ilu przeciwników na dwóch? Dziś jest najwyżej 6 naraz i każdy wygląd tylko raz.
+- Czy gracze mogą trafiać siebie nawzajem?
+
+
+8. ŹRÓDŁA
+
+Kod: main.cpp, Player, Dummy, EnemyPool, GameInput, Shooting, Bottles, Medkits,
+Skills, ThirdPersonCamera, CharacterMenu.hpp, ustawienia.ini (stan z 25.12.2026).
+
+[1]  https://onlineservices.epicgames.com/multiplayer
+[2]  https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-guide/customize-settings
+[3]  https://dev.epicgames.com/docs/api-ref/functions/eos-connect-create-device-id
+[4]  https://dev.epicgames.com/docs/epic-online-services/multiplayer/lobbies-and-sessions/lobby-interface/lobby-interface-reference
+[5]  https://partner.steamgames.com/doc/features/multiplayer/matchmaking
+[6]  https://partner.steamgames.com/doc/features/multiplayer/networking
+[7]  https://partner.steamgames.com/doc/gettingstarted/appfee
+[8]  https://partner.steamgames.com/doc/features/remoteplay
+[9]  https://www.pcgamer.com/steam-remote-play-together-now-works-with-people-who-dont-have-steam
+[10] https://github.com/Schwungus/NutBlast
+Reakcja od razu u gracza i poprawki od hosta (opis metody):
+     https://gabrielgambetta.com/client-side-prediction-server-reconciliation.html

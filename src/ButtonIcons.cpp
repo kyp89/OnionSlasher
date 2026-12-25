@@ -8,8 +8,8 @@ namespace icons {
 
 namespace {
 
-constexpr const char* NAMES[] = {"cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3",
-                                 "ls", "rs", "dpad", "dpad_up", "dpad_h", "options", "share"};
+constexpr const char* NAMES[] = {"cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3",
+                                 "ls", "rs", "dpad", "dpad_up", "dpad_down", "dpad_h", "options", "share"};
 constexpr int COUNT = sizeof(NAMES) / sizeof(NAMES[0]);
 constexpr const char* FOLDERS[] = {"ps/", "xbox/"};
 constexpr float ICON_SCALE = 1.7f;  // obrazek ma margines, więc jest wyższy od napisu

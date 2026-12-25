@@ -1,6 +1,7 @@
 #include <raylib.h>
 #include <raymath.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -10,6 +11,7 @@
 #include "Bottles.hpp"
 #include "ButtonIcons.hpp"
 #include "CharacterMenu.hpp"
+#include "CombatLog.hpp"
 #include "Display.hpp"
 #include "Dummy.hpp"
 #include "EnemyPool.hpp"
@@ -157,6 +159,36 @@ void DrawAmmo(const Player& player)
     }
 }
 
+// Zapas apteczek nad paskiem życia: zielone = są, ciemne = wolne miejsca
+void DrawMedkits(const Player& player, int carry, int x, int y)
+{
+    constexpr int w = 28, h = 20;
+    for (int i = 0; i < carry; ++i) {
+        const int at = x + i * (w + 6);
+        const bool have = i < player.MedkitCount();
+        DrawRectangle(at - 2, y - 2, w + 4, h + 4, Fade(BLACK, 0.6f));
+        DrawRectangle(at, y, w, h, have ? Color{40, 150, 65, 255} : Color{45, 55, 48, 200});
+        const Color cross = have ? RAYWHITE : Color{85, 95, 88, 255};
+        DrawRectangle(at + w / 2 - 2, y + 3, 4, h - 6, cross);
+        DrawRectangle(at + w / 2 - 7, y + h / 2 - 2, 14, 4, cross);
+    }
+    if (player.MedkitCount() > 0 && player.Hp() < player.maxHp) icons::Draw(Tr().medkitKey, x + carry * (w + 6) + 6, y + 2, 16, RAYWHITE);
+}
+
+// Postęp zastrzyku na środku ekranu, pod postacią
+void DrawHealing(const Player& player)
+{
+    if (!player.IsHealing()) return;
+    constexpr int w = 240, h = 12;
+    const int x = (ui::Width() - w) / 2, y = ui::Height() * 4 / 5;
+    const char* label = Tr().healing;
+    const int tx = (ui::Width() - MeasureText(label, 20)) / 2;
+    DrawText(label, tx + 2, y - 24, 20, Fade(BLACK, 0.7f));
+    DrawText(label, tx, y - 26, 20, RAYWHITE);
+    DrawRectangle(x - 2, y - 2, w + 4, h + 4, Fade(BLACK, 0.6f));
+    DrawRectangle(x, y, (int)((float)w * player.HealProgress()), h, Color{60, 200, 80, 255});
+}
+
 void DrawHpBar(int x, int y, int w, int h, float frac, const char* label)
 {
     DrawRectangle(x - 2, y - 2, w + 4, h + 4, Fade(BLACK, 0.6f));
@@ -220,7 +252,7 @@ void LoadArena(Game& g)
 
     g.pool.SetMap(&g.map);
     if (!g.bottles.Load(FindAsset("assets/butelka.glb"), g.toon.Get())) TraceLog(LOG_WARNING, "Brak modelu butelki");
-    if (!g.medkits.Load(FindAsset("assets/apteczka.glb"), g.toon.Get())) TraceLog(LOG_WARNING, "Brak modelu apteczki");
+    if (!g.medkits.Load(FindAsset("assets/apteczka.glb"), FindAsset("assets/strzykawka.glb"), g.toon.Get())) TraceLog(LOG_WARNING, "Brak modelu apteczki albo strzykawki");
     if (!g.pool.Load(enemies, g.toon.Get())) TraceLog(LOG_ERROR, "Brak modeli przeciwnika");
     // Ci przeciwnicy przychodzą czasem z bronią dwuręczną (losowanie przy każdym pojawieniu się)
     const std::pair<const char*, const char*> heavy[] = {
@@ -253,21 +285,25 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     Settings settings;
     const std::string settingsPath = FindEditable("assets/ustawienia.ini");
     SkillTree skills;
+    CombatLog combatLog;  // rejestrator walki, plik w folderze logi
     SkillTree::Base base = SkillTree::Base::Of(player);  // statystyki bez umiejętności
     auto loadSettings = [&] {  // te same wartości dla każdego przeciwnika
         base.Restore(player);
         for (auto& d : pool.All()) settings.LoadAndApply(settingsPath, player, *d, game);
         pool.SetRules(game.fightsPerExtra, game.maxEnemies);
         pool.SetRanged(game.ranged);
+        pool.SetPress(game.press);
         base = SkillTree::Base::Of(player);
         skills.SetRules(game.skills);
         skills.Apply(player, base);
+        combatLog.SetEnabled(game.combatLog > 0.0f, player);
     };
     loadSettings();
     const Weapon* const startWeapon = weapons.Find("miecz");
     player.Respawn(map.Start().pos, map.Start().yaw);  // pełna amunicja
     player.SetWeapon(startWeapon);
     player.SetMeleeTwoHanded(false);
+    player.SetMedkits(0);
     player.OnSettingsChanged(true);
     pool.OnSettingsChanged(true);
     pool.StartOver(player.Position());
@@ -282,6 +318,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     float wantedTime = 0.0f;
     float aimAssist = 0.0f;                // s: początek celowania, kamera obraca się do przeciwnika
     int assistTarget = -1;
+    float healWait = 0.0f;                 // s, przez które użycie apteczki czeka na koniec ciosu albo uniku
     int ammoFight = pool.Fight();          // runda, na którą gracz ma amunicję
     bool ammoRefilled = false;             // uzupełniona już po ostatnim pokonanym
     int skillRounds = 0;                   // rundy, za które gracz dostał już punkty umiejętności
@@ -321,7 +358,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         player.Draw();
         shooting.Draw();
         bottles.Draw(pool);
-        medkits.Draw();
+        medkits.Draw(player);
         // na końcu, żeby postacie były widoczne przez obiekty, które zasłaniają gracza
         if (map.IsLoaded()) map.DrawSeeThrough(camera.Get());
         else world.DrawSeeThrough(camera.Get());
@@ -355,10 +392,10 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         }
         menuToast = std::fmax(0.0f, menuToast - realDt);
 
-        // Drzewko umiejętności: samo chwilę po rundzie, a w każdej chwili K / krzyżak w dół
+        // Drzewko umiejętności: samo chwilę po rundzie, a w każdej chwili K / R3
         if (skillsWait > 0.0f) skillsWait = std::fmax(0.0f, skillsWait - realDt);
         const bool skillsDue = skillsWait == 0.0f && player.IsAlive() && !wheel.IsOpen();
-        if (skillsDue || IsKeyPressed(KEY_K) || (menuPad >= 0 && IsGamepadButtonPressed(menuPad, GAMEPAD_BUTTON_LEFT_FACE_DOWN))) {
+        if (skillsDue || IsKeyPressed(KEY_K) || (menuPad >= 0 && IsGamepadButtonPressed(menuPad, GAMEPAD_BUTTON_RIGHT_THUMB))) {
             const bool hadCursor = platform::WantsCursorLock();
             const auto onTake = [&] {
                 const float maxHp = player.maxHp;
@@ -373,6 +410,11 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
 
         // F1: informacje do testowania
         if (IsKeyPressed(KEY_F1)) testInfo = !testInfo;
+        // F2: znacznik w rejestrze walki ("tu coś poszło nie tak")
+        if (!platform::WEB && IsKeyPressed(KEY_F2)) {
+            combatLog.Mark();
+            fx.Add(Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f}), combatLog.IsOn() ? Tr().logMarked : Tr().logOff, ACCENT_COLOR, 24);
+        }
 
         // TAB: zwolnij / złap kursor (tylko Windows; w przeglądarce robi to Esc i kliknięcie)
         if (!platform::WEB && IsKeyPressed(KEY_TAB)) {
@@ -422,7 +464,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         InputState in = input.Poll(realDt, cursorLocked, player.HasGun());
 
         // Koło broni (Trójkąt / F trzymany): gra zwalnia, mysz i lewa gałka wskazują pozycję,
-        // a R1 / R2 / kółko myszy zmienia na niej broń
+        // a R1 / L1 / kółko myszy zmienia na niej broń
         if (const Weapon* chosen = wheel.Update(in, player.CurrentWeapon())) {
             wantedWeapon = chosen;
             wantedTime = 1.0f;
@@ -431,7 +473,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             dt *= game.wheelSpeed;
             in.look = {0.0f, 0.0f};
             in.zoom = 0.0f;
-            in.attack = in.attackHeld = in.dodge = in.jump = in.lock = in.nextWeapon = in.reload = false;
+            in.attack = in.attackHeld = in.dodge = in.jump = in.lock = in.nextWeapon = in.reload = in.heal = false;
             in.weaponSlot = -1;
         }
         // Krótki Trójkąt / F: broń w jednej albo w obu rękach (kilof, łopata i młot zawsze w obu)
@@ -453,10 +495,19 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             wantedWeapon = nullptr;
         }
 
+        // Apteczka z zapasu: H / krzyżak w dół
+        if (in.heal && !player.IsHealing() && player.IsAlive()) {
+            const bool full = player.Hp() >= player.maxHp;
+            if (full || player.MedkitCount() == 0)
+                fx.Add(Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f}), full ? Tr().fullHealth : Tr().noMedkits, RAYWHITE, 22);
+            else healWait = 0.5f;
+        }
+        if (healWait > 0.0f) healWait = player.StartHeal() ? 0.0f : healWait - dt;
+
         // Lock (trzymany L2 / Q / środkowy przycisk): tylko na żywego przeciwnika w zasięgu.
         // Przy kilku: ten najbliżej środka ekranu; po jego pokonaniu lock przechodzi na następnego
         // Z bronią palną ten sam przycisk celuje: kamera nad ramieniem, celownik na środku ekranu
-        const bool aiming = in.lock && player.IsAlive() && player.HasGun();
+        const bool aiming = in.lock && player.IsAlive() && player.HasGun() && !player.IsHealing();
         if (aiming && !camera.IsAiming()) {  // na początku kamera sama obraca się do przeciwnika przed graczem
             assistTarget = pool.PickTarget(-1, player.Position(), camera.yaw, player.CurrentWeapon()->shotRange);
             if (assistTarget >= 0) {
@@ -478,7 +529,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             }
             in.look = Vector2Scale(in.look, game.aimSensitivity);
         }
-        target = (in.lock && !aiming && player.IsAlive()) ? pool.PickTarget(target, player.Position(), camera.yaw, game.lockRange) : -1;
+        target = (in.lock && !player.HasGun() && player.IsAlive()) ? pool.PickTarget(target, player.Position(), camera.yaw, game.lockRange) : -1;
         const bool locked = target >= 0;
         const Vector3 enemyPos = locked ? pool[target].Body().Position() : Vector3{0.0f, 0.0f, 0.0f};
         player.SetLock(locked, enemyPos);
@@ -590,6 +641,18 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             }
         }
 
+        // Odepchnięcie napierającego gracza: blok go nie zatrzymuje, unik tak
+        for (int i = 0; i < pool.Count(); ++i) {
+            const Player& body = pool[i].Body();
+            if (!body.ShoveThisFrame() || !body.ShoveReaches(player)) continue;
+            const Vector3 head = Vector3Add(player.Position(), {0.0f, 2.1f, 0.0f});
+            if (player.IsEvading()) { fx.Add(head, Tr().dodged, SKYBLUE); continue; }
+            const Player::HitResult result = player.ReceiveKick(body.Position(), game.press.push, 0.0f);
+            sounds::Strike(body, player, heroVoice, true, result);
+            fx.Add(head, Tr().shoved, ORANGE, 34);
+            pool.OnShoveLanded(i);
+        }
+
         // Butelki przeciwników
         for (int i = 0; i < pool.Count(); ++i)
             if (pool[i].Body().ThrewThisFrame()) bottles.Throw(pool[i], player, pool.Ranged());
@@ -606,14 +669,22 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             if (e.dodged || e.result == R::Blocked || e.result == R::Parried) FocusText(fx, *e.thrower, e.thrower->OnPlayerDefended());
         }
 
-        // Apteczki: gracz podnosi je, wchodząc na nie
-        const Medkits::Event medkit = medkits.Update(player, game.medkitHeal, dt);
+        // Apteczki: gracz zbiera je do zapasu, wchodząc na nie
+        const int carry = std::max(0, (int)std::lround(game.medkitMax));
+        const Medkits::Event medkit = medkits.Update(player, carry, game.medkitLife, dt);
         if (medkit != Medkits::Event::None) {
-            const bool healed = medkit == Medkits::Event::Healed;
+            const bool picked = medkit == Medkits::Event::Picked;
             fx.Add(Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f}),
-                   healed ? TextFormat(Tr().medkitFmt, (int)std::lround(game.medkitHeal * 100.0f)) : Tr().fullHealth,
-                   healed ? GREEN : RAYWHITE, healed ? 32 : 22);
+                   picked ? TextFormat(Tr().medkitPickedFmt, player.MedkitCount(), carry) : TextFormat(Tr().medkitsFullFmt, player.MedkitCount()),
+                   picked ? GREEN : RAYWHITE, picked ? 28 : 22);
         }
+        if (player.HealedThisFrame()) {
+            player.Heal(player.maxHp * game.medkitHeal);
+            fx.Add(Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f}), TextFormat(Tr().medkitFmt, (int)std::lround(game.medkitHeal * 100.0f)), GREEN, 32);
+            audio::PlayAt("apteczka_wyleczony", player.Position());
+        }
+
+        combatLog.Frame(player, in, input.ActiveGamepad(), wheel.IsOpen(), pool.Fight(), realDt);
 
         // Gracz pokonany -> odrodzenie
         if (!player.IsAlive() && player.DeathTime() > game.playerRespawnDelay) player.Respawn(map.Start().pos, camera.yaw);
@@ -660,7 +731,9 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
 
         DrawHpBar(20, ui::Height() - 62, 260, 16, player.Hp() / player.maxHp,
                   player.IsAlive() ? TextFormat(t.hpFmt, std::ceil(player.Hp() * Player::HP_SHOWN - 0.01f), player.maxHp * Player::HP_SHOWN, wins) : t.defeatedRespawn);
-        if (skills.Points() > 0) icons::Draw(TextFormat(t.skillsToastFmt, skills.Points()), 20, ui::Height() - 112, 18, ACCENT_COLOR);
+        DrawMedkits(player, std::max(0, (int)std::lround(game.medkitMax)), 20, ui::Height() - 112);
+        DrawHealing(player);
+        if (skills.Points() > 0) icons::Draw(TextFormat(t.skillsToastFmt, skills.Points()), 20, ui::Height() - 144, 18, ACCENT_COLOR);
         // stamina gracza
         const int sy = ui::Height() - 34;
         DrawRectangle(18, sy - 2, 264, 14, Fade(BLACK, 0.6f));
@@ -710,6 +783,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     }
 
     // Postać wraca do stanu sprzed rozgrywki (ekran wyboru albo reset): bez umiejętności i z mieczem
+    combatLog.SetEnabled(false, player);
     base.Restore(player);
     player.SetLock(false, {0.0f, 0.0f, 0.0f});
     player.Respawn({0.0f, 0.0f, 0.0f}, 0.0f);
@@ -768,16 +842,18 @@ int main()
 
     // Gracz: bohater (cebula w opasce i okularach) albo bohaterka, oboje startują z mieczem.
     // Bez pliku bohaterki jej miejsce zajmuje poprzednia cebula (cebula.glb).
-    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca, dwa górnicze (galowy i roboczy) i strój Czarnych Górali.
+    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca, dwa górnicze (galowy i roboczy), strój Czarnych Górali, mundur harcerski ZHR i strażak OSP.
     HeroRoster heroes;
     const HeroRoster::Files heroFiles = {{
         {FindAsset("assets/cebula_gracz.glb"), FindAsset("assets/cebula_gracz_swieta.glb"),
          FindAsset("assets/cebula_gracz_budowlaniec.glb"), FindAsset("assets/cebula_gracz_gornik_galowy.glb"),
-         FindAsset("assets/cebula_gracz_gornik.glb"), FindAsset("assets/cebula_gracz_goral.glb"), ""},
+         FindAsset("assets/cebula_gracz_gornik.glb"), FindAsset("assets/cebula_gracz_goral.glb"),
+         FindAsset("assets/cebula_gracz_harcerz.glb"), FindAsset("assets/cebula_gracz_strazak.glb"), ""},
         {FindAsset("assets/cebula_bohaterka.glb"), FindAsset("assets/cebula_bohaterka_swieta.glb"),
          FindAsset("assets/cebula_bohaterka_swieta_krotka.glb"), FindAsset("assets/cebula_bohaterka_budowlaniec.glb"),
          FindAsset("assets/cebula_bohaterka_gornik_galowy.glb"), FindAsset("assets/cebula_bohaterka_gornik.glb"),
-         FindAsset("assets/cebula_bohaterka_goralka.glb")},
+         FindAsset("assets/cebula_bohaterka_goralka.glb"), FindAsset("assets/cebula_bohaterka_harcerka.glb"),
+         FindAsset("assets/cebula_bohaterka_strazaczka.glb")},
     }};
     if (!heroes.Load(heroFiles,
                      FindAsset("assets/cebula.glb"), g.weapons.Find("miecz"), g.toon.Get()))

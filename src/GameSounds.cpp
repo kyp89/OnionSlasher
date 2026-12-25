@@ -43,11 +43,14 @@ void Character(Player& who, const char* voice)
     on(Player::SndBolt, ForWeapon("zamek", who.CurrentWeapon()));
     on(Player::SndEmpty, "pusty");
     on(Player::SndKick, "kopniecie_zamach");
+    on(Player::SndShove, "kopniecie_zamach");
     on(Player::SndLeap, "doskok");
     on(Player::SndSlam, "doskok_uderzenie");
     on(Player::SndThrow, "butelka_rzut");
+    on(Player::SndHealStart, "apteczka_otwarta");
+    on(Player::SndInject, "strzykawka");
     if (ev & (Player::SndLeap | Player::SndThrowReady)) audio::PlayAt("ostrzezenie", p);  // zapowiedź: atak może przyjść spoza ekranu
-    if (ev & (Player::SndSwing | Player::SndLunge | Player::SndKick)) audio::PlayAt(Voice(voice, "atak"), p);
+    if (ev & (Player::SndSwing | Player::SndLunge | Player::SndKick | Player::SndShove)) audio::PlayAt(Voice(voice, "atak"), p);
 }
 
 void Strike(const Player& attacker, const Player& defender, const char* defenderVoice, bool kick, Player::HitResult result)

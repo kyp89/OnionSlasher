@@ -12,6 +12,8 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `cebula_gracz_budowlaniec.glb`, `cebula_bohaterka_budowlaniec.glb` | builder outfits for both characters |
 | `cebula_*_gornik_galowy.glb`, `cebula_*_gornik.glb` | miner outfits for both characters: gala (miners' orchestra) and work |
 | `cebula_gracz_goral.glb`, `cebula_bohaterka_goralka.glb` | folk costumes of the Black Highlanders (Czarni Górale) from the Poprad valley |
+| `cebula_gracz_harcerz.glb`, `cebula_bohaterka_harcerka.glb` | Polish scout uniforms (ZHR), adult instructors |
+| `cebula_gracz_strazak.glb`, `cebula_bohaterka_strazaczka.glb` | Silesian volunteer firefighters (OSP) |
 | `cebula.glb` | previous onion, temporary model for the heroine |
 | `dynia.glb` | enemy variant: pumpkin + baseball bat |
 | `burak_reworked.glb` | enemy variant: beet + axe |
@@ -21,6 +23,7 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `burak_zaspany.glb` | enemy variant: sleepy big-bellied beet + sword |
 | `butelka.glb` | the bottle thrown by enemies |
 | `apteczka.glb` | the medkit dropped by defeated enemies |
+| `strzykawka.glb` | the syringe in the hand while using a medkit |
 | `bronie/*.glb` + `bronie/bronie.ini` | weapons: sword, bat, axe, crowbar, entrenching shovel, pistol, rifle, shotgun, pickaxe, shovel, sledgehammer, highlander axe (ciupaga), knight sword, greatsword, and their settings |
 | `dzwieki/*.wav` + `dzwieki/dzwieki.ini` | sounds (all CC0), their volumes and the list of events |
 | `przyciski/ps/*.png`, `przyciski/xbox/*.png` + `przyciski/przyciski.ini` | gamepad button icons (Kenney, CC0) and the choice of the set |
@@ -47,12 +50,13 @@ Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) 
 | Jump | Space | Cross / A |
 | Dodge (2× quickly with a direction = roll that way) | Ctrl / C | Circle / B |
 | Attack (2× = combo) | LMB | Square / R1 |
+| Overhead attack (2× = two overhead strikes) | attack while moving forward | same |
 | Block (pressed just in time = parry) | RMB (hold) | L1 (hold) |
 | Lunge: a leaping weapon thrust | forward dodge + attack (within 0.2 s, either order) | same |
 | Kick: pushes the enemy back | hold block + attack | same |
 | Switch weapon (not mid-swing) | E = next, 1–9 = pick one | D-pad up |
 | Weapon wheel (slows the game, release to pick): guns left, melee right | hold F + mouse | hold Triangle / Y + left stick |
-| Weapon wheel: next / previous weapon in the category | mouse wheel down / up | R1 / R2 |
+| Weapon wheel: next / previous weapon in the category | mouse wheel down / up | R1 / L1 |
 | Guns: shoot | LMB | R1 |
 | Guns: aim over the shoulder | RMB (hold) | L2 (hold) |
 | Guns: block | Q / middle button (hold) | L1 (hold) |
@@ -60,15 +64,17 @@ Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) 
 | Guns: reload (never automatic) | R | Square |
 | Lock on enemy (with several: the one closest to the screen centre) | Q / middle button (hold) | L2 (hold) |
 | Zoom | mouse wheel | D-pad right / left |
-| Skill tree (opens by itself after a round) | K | D-pad down |
+| Use a medkit | H | D-pad down |
+| Skill tree (opens by itself after a round) | K | R3 |
 | Language | L | Share / Select |
 | Mouse cursor | TAB (Windows) | – |
 | Music: next track, on / off | N, M | – |
 | Reload the .ini files | F5 (Windows) | – |
 | Menu: settings, controls, start over, return to menu, quit | Esc | Options / Start |
 | Test info (show / hide) | F1 | – |
+| Mark a spot in the combat log | F2 (Windows) | – |
 
-The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, or a Poprad valley highlander; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
+The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, a Poprad valley highlander, a ZHR scout instructor, or a volunteer firefighter; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
 
 In the in-game menu (Esc) "Start over" restarts from the first fight with the same character, and "Return to menu" ends the run and goes back to the character screen. One run is the `Play` function in `src/main.cpp`: its state is local variables, so new ones reset by themselves.
 
@@ -95,17 +101,18 @@ Section `[tempo]`: `baseMoveSpeed` and `baseAttackSpeed` apply to every characte
 
 - Stamina starts to recover 1 s after the last effort. The bottom third of the bar recovers 3 times faster, the middle third 2 times faster, the top third at `stamina_odnawianie`.
 - A normal swing or dodge is possible even with too little stamina: it takes what is left and works at full strength.
-- Zero stamina means exhaustion: the bar turns red and counts down 2 s until recovery starts, which ends the exhaustion. Normal swings are free during that time, but deal 1/5 damage, take twice as long and take half the focus. A dodge is free too, but half as long (`wycienczenie_unik`) and safe only during its first half (`wycienczenie_nietykalnosc`), and there is no roll. A block breaks on the first hit. The kick works as it always does without stamina.
+- Zero stamina means exhaustion: the bar turns red and counts down 2 s until recovery starts, which ends the exhaustion. Normal swings are free during that time, but deal 1/5 damage, take twice as long and take half the focus. A swing still under way when the exhaustion ends goes back to full speed at once. A dodge is free too, but half as long (`wycienczenie_unik`) and safe only during its first half (`wycienczenie_nietykalnosc`), and there is no roll. A block breaks on the first hit. The kick works as it always does without stamina.
 - Full-strength swings, kicks and blocking hold recovery back, weak swings do not. Another guard break does not restart the countdown.
 
 Values: `stamina_*` and `wycienczenie_*`, separate in `[gracz]` (player) and `[przeciwnik]` (enemy).
 
 ### Skill tree
 
-A round means defeating the whole pool of enemies. Each one gives a skill point and shortly after opens the tree, with the game paused behind it. Points can be saved for later, K or D-pad down opens the tree at any time.
+A round means defeating the whole pool of enemies. Each one gives a skill point and shortly after opens the tree, with the game paused behind it. Points can be saved for later, K or R3 opens the tree at any time.
 
 - A segment has four paths of three points: attack power, attack speed, stamina and health. They meet in a node with a bonus to everything.
 - A node costs one point. Any full path of its segment unlocks it, and the node unlocks the next segment. There are five segments, and skipped points stay available.
+- Going back to the game asks whether to confirm or undo what was just bought. Undo gives those points back and stays in the tree. Bonuses start working once confirmed, and confirmed skills cannot be undone.
 - Percentages add up and multiply the numbers from the settings file and `bronie.ini`. Power covers strikes, lunge, kick and shots, speed also covers the rate of fire.
 - Health points are the ones on screen, where `zycie = 10` is 100 points (`Player::HP_SHOWN`), so +10 is one more sword hit.
 - Stamina regeneration grows with the bar, so a full bar takes the same time to come back.
@@ -115,9 +122,10 @@ Numbers, path length and the number of segments: section `[umiejetnosci]`. Code:
 
 ### Health and medkits
 
-A defeated enemy no longer heals the player or raises max health. It has a 30% chance to drop a medkit, which restores 40% of max health. Walk over it to pick it up. At full health it stays on the ground for later. After a round (the whole pool defeated) health is fully restored.
+A defeated enemy no longer heals the player or raises max health. It has a 30% chance to drop a medkit, which disappears after 15 s. Walk over it to pick it up, up to 3 at a time. It heals only when used: H / D-pad down starts a 2 s injection into the thigh, and 40% of max health comes back at its end. The character walks slowly meanwhile. A hit, block, dodge, jump or attack interrupts the injection, and the medkit is kept. After a round (the whole pool defeated) health is fully restored.
 
-- Numbers: `apteczka_szansa`, `apteczka_leczenie` and `runda_leczenie` in `[gra]`. Code: `src/Medkits.cpp`. Model: `assets/apteczka.glb`.
+- Numbers: `apteczka_*` and `runda_leczenie` in `[gra]`. The injection lasts `apteczka_uzycie` / `apteczka_tempo` seconds. A future bonus should multiply `Player::healSpeedBuff` (in `SkillTree::Apply`, and add it to `SkillTree::Base`).
+- Code: `src/Medkits.cpp` (on the ground), `Player::StartHeal` and `ApplyHealPose` (injection, pose computed by the game). Models: `assets/apteczka.glb`, `assets/strzykawka.glb`.
 
 ### Block and dodge priority
 
@@ -129,6 +137,23 @@ The player's block and dodge start at once instead of waiting for the current an
 - Staggers caused by the enemy stay: after a hit, a parried attack or a guard break you have to wait.
 - After recoil a new attack is still possible only after 0.4 s.
 - `obrona_pierwsza` in `ustawienia.ini`: 1 in `[gracz]`, 0 in `[przeciwnik]` (enemies unchanged). Code: `Player::defenseFirst`.
+
+### Attack direction
+
+- The stick (or the keys) at the moment of the press picks the strike: forward = overhead, sideways = flat to that side, back or centre = diagonal.
+- A second combo strike with the stick pointing elsewhere goes that way. It costs the same and still ends the combo.
+- The stick may arrive up to 0.08 s after the button. An attack pressed during the second strike waits for its end; a dodge or a block cancels it.
+- `atak_z_galki` in `ustawienia.ini`: 1 in `[gracz]`, 0 in `[przeciwnik]` (taken from movement, combo always the same way). Code: `Player::StrikeFor`, `ComboFor`.
+
+### Combat log
+
+The game writes each fight to `logi/walka_<date>.txt` next to the .exe (the last 10 are kept): buttons, stick direction, what happened to every attack press, animation and speed of the strike, stamina, exhaustion and stuns. Lines with `!!` are worth a look, and F2 adds a mark. Turn it off with `rejestr_walki = 0` in `[gra]`. Code: `src/CombatLog.cpp`.
+
+### Overhead strike
+
+Attacking while moving forward is a vertical strike from above the head, and a second press adds another. Damage, timing and cost match the diagonal strike, which stays for standing and stepping back.
+
+- `atak_z_gory` in `ustawienia.ini`: 1 in `[gracz]` (overhead strike while moving forward), 2 = also when standing, 0 = the old diagonal one. Animation `Atak_Przod`, code: `Player::overheadAttack`.
 
 ### Lunge and kick
 
@@ -175,8 +200,18 @@ An enemy can throw a bottle (from 4–12 m) or leap at the player (from 4–5 m)
 
 - The bottle flies to where the player stood when it was thrown. Dodge or run sideways to avoid it; a block or parry stops it.
 - The leap is a crouch with the weapon overhead, a jump and a blow on landing. The landing spot is fixed at take-off. A one-handed block does not stop it, a two-handed one does.
+- The leap deals 2.5 times the damage of a normal blow with that weapon (`doskok_obrazenia`), e.g. 32 points of 100 with an axe, 65 with a hammer.
 - Hitting the enemy during the wind-up cancels both attacks.
 - Numbers: `ustawienia.ini`, section `[dystans]`. Code: `EnemyPool::UpdateRanged`, `Player::StartLeap` / `StartThrow`, `src/Bottles.cpp`. Model: `assets/butelka.glb`.
+
+### Pushing back a pressing player
+
+When the player keeps attacking the same enemy at close range, the enemy shoves them away by hand and leaps after them. The chance that it has already happened grows evenly from 0% after 1 s to 100% after 5 s of pressing.
+
+- Pressing is the time between consecutive blows (or shots) from within 3 m, no more than 1.5 s apart. A longer break lowers the counter; just standing close does nothing.
+- The shove deals no damage, interrupts the player's blow and ignores blocks. A dodge avoids it. The player's blows do not interrupt it, a kick does.
+- Only one enemy shoves at a time. The follow-up leap costs no stamina and does not wait for the pool timer.
+- Numbers: `ustawienia.ini`, section `[napieranie]` (`pewne_po = 0` turns it off). Code: `Dummy::TrackPress`, `EnemyPool::UpdateShove`, `Player::StartShove`, `PressRules.hpp`.
 
 ### Guns
 
@@ -209,6 +244,7 @@ The add-on is `blender_plugins/claude_workdir/addons/claude_onionslasher_mapa.py
 - Enemies walk around single obstacles; they may get stuck in U-shaped corners.
 - An object between the camera and the player turns semi-transparent (rocks and bushes in the green arena too). `krycie_przeszkod` in `[gra]` sets its opacity: 0 = invisible, 1 = off. Only buildings (wider than 3.5 m) and invisible walls still pull the camera in; with `krycie_przeszkod = 1` cars, the kiosk and the tram do too. Code: `src/SeeThrough.cpp`.
 - Sky colour and fog are set per map in the add-on panel (the `niebo` line in `uklad.mapa`).
+- Map `remiza`: the yard and street in front of a brick volunteer fire station in a made-up Silesian town, with a Jelcz 002 fire engine on a Star 25 chassis. Scripts: `claude_workdir/maps/remiza/build_remiza.py` and `claude_workdir/maps/woz_strazacki/build_woz.py`.
 - Code: `src/GameMap.cpp`.
 
 ### Sounds
