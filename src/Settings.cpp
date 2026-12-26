@@ -191,6 +191,41 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     press("zamach",               &n.windup,     "s, przez które da się uskoczyć przed odepchnięciem");
     press("szansa_doskoku",       &n.leapChance, "% szans na doskok zaraz po odepchnięciu");
 
+    auto boss = [&](const char* k, float* v, const char* c) { params.push_back({"boss", k, v, c}); };
+    BossRules& b = game.boss;
+    boss("walki_na_portal",      &b.fightsPerPortal, "co tyle walk pojawia się portal na arenę bossa (0 = nigdy)");
+    boss("ogluszenie_szansa",    &b.stunChance,      "% szans na ogłuszenie zwykłego przeciwnika (50 = dwa razy mniejsza)");
+    boss("odnowa_po_smierci",    &b.freshAfterDeath, "1 = gdy gracz zginie, boss wraca do pełnego życia, 0 = zostaje ranny");
+    boss("nastepny_zycie",       &b.nextHealth,      "% życia więcej przy każdym kolejnym bossie w tej samej grze");
+    boss("nastepny_obrazenia",   &b.nextDamage,      "% obrażeń więcej, tak samo");
+    boss("strzal_zycie",         &b.bulletHealth,    "% pełnego życia, które zabiera strzał z każdej broni; nie ogłusza (0 = jak zwykłemu przeciwnikowi)");
+    boss("przerwa_min",          &b.pauseMin,        "s zwykłej walki między atakami specjalnymi");
+    boss("przerwa_max",          &b.pauseMax,        "s");
+    boss("cegly_min",            &b.bricksMin,       "ile cegieł w serii");
+    boss("cegly_max",            &b.bricksMax,       "");
+    boss("cegly_odstep",         &b.brickEvery,      "s między rzutami");
+    boss("cegly_predkosc",       &b.brickSpeed,      "m/s");
+    boss("cegly_obrazenia",      &b.brickDamage,     "ile życia zabiera jedna");
+    boss("cegly_wyprzedzenie",   &b.brickLead,       "0 = rzuca tam, gdzie gracz stoi, 1 = tam, gdzie dobiegnie");
+    boss("cegly_od",             &b.brickFrom,       "m od gracza: stąd i dalej zwykle rzuca, bliżej zwykle bije serią");
+    boss("seria_min",            &b.chopsMin,        "ile ciosów z góry");
+    boss("seria_max",            &b.chopsMax,        "");
+    boss("seria_tempo",          &b.chopSpeed,       "tempo pierwszego ciosu, razy szybkosc broni");
+    boss("seria_przyspieszenie", &b.chopFaster,      "każdy następny cios tyle razy szybszy");
+    boss("seria_obrazenia",      &b.chopDamage,      "mnożnik obrażeń broni");
+    boss("seria_powtorki",       &b.chopRetries,     "tyle razy w serii ponawia cios, przed którym gracz uskoczył");
+    boss("doskok_zamach",        &b.chopLeapWindup,  "s przysiadu przed doskokiem w serii");
+    boss("doskok_lot",           &b.chopLeapFlight,  "s lotu");
+    boss("doskok_zasieg",        &b.chopLeapMax,     "m");
+    boss("baczek_min",           &b.spinMin,         "s kręcenia się");
+    boss("baczek_max",           &b.spinMax,         "s");
+    boss("baczek_zamach",        &b.spinWindup,      "s, zanim się rozkręci");
+    boss("baczek_obrot",         &b.spinTurn,        "s na jeden obrót");
+    boss("baczek_predkosc",      &b.spinSpeed,       "m/s, z jaką idzie na gracza");
+    boss("baczek_obrazenia",     &b.spinDamage,      "mnożnik obrażeń broni, najwyżej jedno trafienie na obrót");
+    boss("baczek_uniki",         &b.spinDodges,      "tyle uników gracza w bok uruchamia bączka...");
+    boss("baczek_pamiec",        &b.spinMemory,      "...jeśli zdążył je zrobić w tylu sekundach");
+
     auto skill = [&](const char* k, float* v, const char* c) { params.push_back({"umiejetnosci", k, v, c}); };
     SkillRules& s = game.skills;
     skill("punkty_za_runde",      &s.pointsPerRound, "punkty umiejętności za pokonanie całej puli przeciwników");
@@ -205,6 +240,18 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     skill("wezel_szybkosc_ataku", &s.hubAttackSpeed, "%");
     skill("wezel_stamina",        &s.hubStamina,     "");
     skill("wezel_zdrowie",        &s.hubHealth,      "w punktach z ekranu");
+
+    auto mod = [&](const char* k, float* v, const char* c) { params.push_back({"modyfikatory", k, v, c}); };
+    const auto of = [&](Skill path, int which) { return &s.mods[(int)path][which]; };
+    mod("ogluszenie_szansa",   of(Skill::Damage, 0),      "siła ataku 1: % szans, że trafienie białą bronią ogłuszy");
+    mod("ogluszenie_czas",     &s.modStun,                "s, nie rośnie z poziomem");
+    mod("koszt_dwureczna",     of(Skill::Damage, 1),      "siła ataku 2: o tyle % mniej staminy na ciosy bronią trzymaną oburącz");
+    mod("ruch",                of(Skill::AttackSpeed, 0), "szybkość ataku 1: o tyle % szybsze poruszanie się");
+    mod("koszt_jednoreczna",   of(Skill::AttackSpeed, 1), "szybkość ataku 2: o tyle % mniej staminy na ciosy bronią w jednej ręce");
+    mod("stamina_odnawianie",  of(Skill::Stamina, 0),     "stamina 1: % szybciej");
+    mod("wycienczenie",        of(Skill::Stamina, 1),     "stamina 2: 20 = wycieńczenie 1.2 raza krótsze");
+    mod("apteczka_leczenie",   of(Skill::Health, 0),      "zdrowie 1: dodatkowe punkty życia z apteczki, w punktach z ekranu");
+    mod("apteczka_szansa",     of(Skill::Health, 1),      "zdrowie 2: dodatkowe % szans na apteczkę z przeciwnika");
 
     auto g = [&](const char* k, float* v, const char* c) { params.push_back({"gra", k, v, c}); };
     g("odstep_postaci",   &game.personalSpace,      "m: minimalna odległość między postaciami");
@@ -291,7 +338,9 @@ bool Settings::Write(const std::string& path, Player& player, Dummy& dummy, Game
                                {"przeciwnik", "Postać przeciwnika (manekina) - te same parametry co gracz"},
                                {"ai", "Zachowanie przeciwnika i jego skupienie"},
                                {"dystans", "Ataki dystansowe przeciwników: rzut butelką i atak z doskoku"},
+                               {"boss", "Portal na arenę i ataki bossa (kto jest bossem której mapy: bossowie.ini)"},
                                {"umiejetnosci", "Drzewko umiejętności gracza (po każdej rundzie)"},
+                               {"modyfikatory", "Modyfikatory z węzłów drzewka, wartość za każdy poziom (1-5)"},
                                {"gra", "Ogólne"}};
     auto params = Bind(player, dummy, game);
     for (auto& t : titles) {

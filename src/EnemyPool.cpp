@@ -31,25 +31,117 @@ bool EnemyPool::Load(const std::vector<std::pair<std::string, const Weapon*>>& v
 
 void EnemyPool::Unload()
 {
-    for (auto& d : all_) d->Unload();
+    for (Dummy* d : Everyone()) d->Unload();
+}
+
+std::vector<Dummy*> EnemyPool::Everyone() const
+{
+    std::vector<Dummy*> out;
+    for (auto& d : all_) out.push_back(d.get());
+    for (auto& d : bosses_) out.push_back(d.get());
+    return out;
+}
+
+void EnemyPool::LoadBosses(const std::vector<BossDef>& defs, const WeaponList& weapons, Shader shader)
+{
+    bosses_.clear();
+    for (const BossDef& def : defs) {
+        const Weapon* weapon = weapons.Find(def.weapon);
+        auto d = std::make_unique<Dummy>();
+        d->autoRespawn = false;
+        if (!weapon || !d->Load(def.model, weapon, shader, {0.0f, 0.0f, kSpawnRadius}, PI)) {
+            TraceLog(LOG_WARNING, "BOSSOWIE: pomijam %s (model %s, bron %s)", def.id.c_str(), def.model.c_str(), def.weapon.c_str());
+            continue;
+        }
+        d->MakeBoss(def);
+        bosses_.push_back(std::move(d));
+    }
+}
+
+Dummy* EnemyPool::PickBoss() const
+{
+    std::vector<Dummy*> here;
+    if (!bossMap_.empty()) for (auto& d : bosses_) if (d->Boss()->map == bossMap_) here.push_back(d.get());
+    return here.empty() ? nullptr : here[GetRandomValue(0, (int)here.size() - 1)];
+}
+
+void EnemyPool::SetBossMap(const std::string& mapWithArena)
+{
+    bossMap_ = mapWithArena;
+    if (gate_ == Gate::ToArena && !PickBoss()) gate_ = Gate::None;  // następna klatka zacznie zwykłą walkę
+}
+
+void EnemyPool::EnterArena(const GameMap* arena, Vector3 playerPos)
+{
+    Dummy* boss = PickBoss();
+    if (!boss) return;
+    map_ = arena;
+    lastTarget_ = playerPos;
+    gate_ = Gate::None;
+    inArena_ = true;
+    ++round_;
+    boss->SetBossLevel(bossesBeaten_);
+    StartActive({boss});
+}
+
+void EnemyPool::LeaveArena(const GameMap* map, Vector3 playerPos)
+{
+    map_ = map;
+    lastTarget_ = playerPos;
+    NextPool();
+}
+
+void EnemyPool::SummonPortal()
+{
+    if (inArena_ || gate_ != Gate::None || !PickBoss()) return;
+    bool alive = false;
+    for (Dummy* d : active_) alive = alive || d->Body().IsAlive();
+    if (alive) --round_;  // przerwana walka nie jest wygraną rundą
+    active_.clear();
+    counted_.clear();
+    leaper_ = nullptr;
+    gate_ = Gate::ToArena;
+}
+
+void EnemyPool::OnPlayerRespawned()
+{
+    if (!inArena_ || bossRules_.freshAfterDeath <= 0.0f) return;
+    for (Dummy* d : active_)
+        if (d->Body().IsAlive()) { lastTarget_ = map_->Start().pos; StartActive({d}); return; }
+}
+
+void EnemyPool::SetBossRules(const BossRules& rules)
+{
+    bossRules_ = rules;
+    for (auto& d : bosses_) d->SetBossStats(true, rules);
 }
 
 void EnemyPool::OnSettingsChanged(bool reset)
 {
-    for (auto& d : all_) d->OnSettingsChanged(reset);
+    for (Dummy* d : Everyone()) d->OnSettingsChanged(reset);
 }
 
 void EnemyPool::NextPool()
 {
     ++fight_;
+    ++round_;
+    gate_ = Gate::None;
+    inArena_ = false;
     const int extra = fightsPerExtra_ > 0 ? (fight_ - 1) / fightsPerExtra_ : 0;
     const int count = std::max(1, std::min({1 + extra, maxAtOnce_, (int)all_.size()}));
 
     // losowi, ale każdy najwyżej raz
-    active_.clear();
-    for (auto& d : all_) active_.push_back(d.get());
-    for (int i = 0; i < count; ++i) std::swap(active_[i], active_[GetRandomValue(i, (int)active_.size() - 1)]);
-    active_.resize(count);
+    std::vector<Dummy*> next;
+    for (auto& d : all_) next.push_back(d.get());
+    for (int i = 0; i < count; ++i) std::swap(next[i], next[GetRandomValue(i, (int)next.size() - 1)]);
+    next.resize(count);
+    StartActive(next);
+}
+
+void EnemyPool::StartActive(const std::vector<Dummy*>& enemies)
+{
+    const int count = (int)enemies.size();
+    active_ = enemies;
     counted_.assign(count, false);
 
     const std::vector<GameMap::Spot> spots = SpawnSpots(count);
@@ -100,9 +192,15 @@ void EnemyPool::Update(const Player& target, float dt)
         if (!active_[i]->Body().IsAlive() && !counted_[i]) { counted_[i] = true; ++defeated_; }
         if (OnArena(i)) cleared = false;
     }
-    if (cleared) NextPool();
-    UpdateShove(target, dt);
-    UpdateRanged(target, dt);
+    if (cleared && gate_ == Gate::None) {
+        if (inArena_) { gate_ = Gate::Back; ++bossesBeaten_; }
+        else if ((int)bossRules_.fightsPerPortal > 0 && fight_ % (int)bossRules_.fightsPerPortal == 0 && PickBoss()) gate_ = Gate::ToArena;
+        else NextPool();
+    }
+    if (!inArena_) {  // boss ma własne ataki specjalne
+        UpdateShove(target, dt);
+        UpdateRanged(target, dt);
+    }
     for (int i = 0; i < Count(); ++i) {
         if (!OnArena(i)) continue;
         if (!HasMap()) { active_[i]->Update(target, dt); continue; }
@@ -235,7 +333,7 @@ void EnemyPool::Draw() const
 
 void EnemyPool::DrawLabels(const Camera3D& cam, bool testInfo) const
 {
-    for (int i = 0; i < Count(); ++i) if (OnArena(i)) active_[i]->DrawLabels(cam, defeated_, testInfo);
+    for (int i = 0; i < Count(); ++i) if (OnArena(i) && !active_[i]->Boss()) active_[i]->DrawLabels(cam, defeated_, testInfo);
 }
 
 int EnemyPool::PickTarget(int current, Vector3 from, float cameraYaw, float range) const

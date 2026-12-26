@@ -14,6 +14,7 @@ struct RangedRules {
     float bottleSpeed = 12.0f;                // m/s
     float bottleDamage = 0.7f;
     float throwCost = 8.0f;                   // staminy
+    float lead = 0.0f;                        // cegły bossa: jaką część ruchu gracza uwzględnia celowanie
 
     // Doskok
     float leapMin = 4.0f, leapMax = 5.0f;     // m od gracza

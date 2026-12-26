@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "Boss.hpp"
 #include "Player.hpp"
 #include "ThirdPersonCamera.hpp"
 
@@ -25,6 +26,15 @@
 //    odrodzeniu losuje, który się pojawi. Ustawienia [przeciwnik] dotyczą wszystkich.
 class Dummy {
 public:
+    // --- boss: ten sam przeciwnik z większymi statystykami i atakami specjalnymi (Boss.hpp) ---
+    void MakeBoss(const BossDef& def) { boss_ = def; isBoss_ = true; }
+    const BossDef* Boss() const { return isBoss_ ? &boss_ : nullptr; }
+    // Mnożniki bossa na wartości z [przeciwnik] i [ai]. Zdejmuje się je przed wczytaniem ustawień, a zakłada po
+    void SetBossStats(bool on, const BossRules& rules);
+    void SetBossLevel(int beaten);  // ilu bossów gracz już pokonał w tej grze: każdy następny jest silniejszy
+    BossBrain& Brain() { return brain_; }
+    const BossBrain& Brain() const { return brain_; }
+
     // --- strojenie AI ---
     float engageDistance = 2.0f;   // poniżej tej odległości przestaje podchodzić (zasięg siekiery ~1.3 m)
     float tooCloseDistance = 1.7f; // poniżej - cofa się
@@ -99,6 +109,11 @@ public:
     int Kills() const { return deaths_; }
 
 private:
+    bool isBoss_ = false, bossStats_ = false;
+    int bossLevel_ = 0;
+    BossDef boss_;
+    BossRules bossRules_;
+    BossBrain brain_;
     std::vector<std::unique_ptr<Player>> bodies_;
     std::vector<std::string> models_;             // plik .glb każdego wariantu
     std::vector<const Weapon*> ownWeapons_;       // broń każdego wariantu z listy

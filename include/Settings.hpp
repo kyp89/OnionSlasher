@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "BossRules.hpp"
 #include "PressRules.hpp"
 #include "RangedRules.hpp"
 #include "Skills.hpp"
@@ -32,11 +33,12 @@ struct GameSettings {
     float aimSensitivity = 0.5f;     // czułość kamery przy celowaniu
     RangedRules ranged;              // ataki dystansowe przeciwników
     PressRules press;                // odpychanie napierającego gracza
+    BossRules boss;                  // portale i ataki bossów
     SkillRules skills;               // drzewko umiejętności gracza
     float wheelSpeed = 0.2f;         // tempo gry przy otwartym kole broni
 };
 
-// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [dystans] [umiejetnosci] [gra],
+// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [dystans] [boss] [umiejetnosci] [modyfikatory] [gra],
 // komentarze zaczynają się od # lub ;. Brakujące klucze zostają przy wartościach z kodu.
 // W grze: F5 wczytuje plik ponownie.
 class Settings {

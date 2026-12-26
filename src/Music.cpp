@@ -173,6 +173,12 @@ void Shutdown()
     g_list.clear();
 }
 
+bool Has(const std::string& list)
+{
+    const auto it = g_lists.find(list);
+    return it != g_lists.end() && !it->second.files.empty();
+}
+
 void Play(const std::string& list)
 {
     if (list == g_list) return;

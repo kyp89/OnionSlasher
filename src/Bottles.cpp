@@ -17,14 +17,13 @@ constexpr float kRadius = 0.12f;      // m
 constexpr float kStep = 0.15f;        // m, najdłuższy odcinek sprawdzany naraz
 constexpr float kMaxAge = 4.0f;       // s
 constexpr float kShardTime = 0.7f;    // s
-constexpr float kScale = 1.35f;       // butelka 0,29 m wygląda w dłoni buraka jak zabawka
-constexpr Color kGlass = {120, 68, 28, 255};
 
 float Rand(float a, float b) { return a + (b - a) * (float)GetRandomValue(0, 10000) / 10000.0f; }
 } // namespace
 
-bool Bottles::Load(const std::string& glb, Shader shader)
+bool Bottles::Load(const std::string& glb, Shader shader, const Kind& kind)
 {
+    kind_ = kind;
     model_ = LoadModel(glb.c_str());
     for (int i = 0; i < model_.materialCount; ++i) model_.materials[i].shader = shader;
     return model_.meshCount > 0;
@@ -43,7 +42,10 @@ void Bottles::Throw(Dummy& thrower, const Player& target, const RangedRules& rul
     b.thrower = &thrower;
     b.pos = b.from = Vector3Transform({0.0f, 0.0f, 0.0f}, thrower.Body().ThrowHandWorld());
     b.damage = rules.bottleDamage;
-    const Vector3 to = Vector3Subtract(Vector3Add(target.Position(), {0.0f, 1.2f, 0.0f}), b.pos);
+    Vector3 aim = Vector3Add(target.Position(), {0.0f, 1.2f, 0.0f});
+    if (rules.lead > 0.0f && !target.IsDodging())
+        aim = Vector3Add(aim, Vector3Scale(target.Velocity(), rules.lead * Vector3Distance(aim, b.pos) / std::fmax(rules.bottleSpeed, 1.0f)));
+    const Vector3 to = Vector3Subtract(aim, b.pos);
     const float flat = std::hypot(to.x, to.z);
     const float t = std::fmax(flat / std::fmax(rules.bottleSpeed, 1.0f), 0.1f);
     b.vel = {to.x / t, to.y / t + 0.5f * kGravity * t, to.z / t};
@@ -99,7 +101,7 @@ std::vector<Bottles::Event> Bottles::Update(Player& player, const GameMap& map, 
 
 void Bottles::Smash(Vector3 at, Vector3 vel)
 {
-    audio::PlayAt("butelka_rozbicie", at);
+    audio::PlayAt(kind_.smashSound, at);
     for (int i = 0; i < 16; ++i) {
         const Vector3 out = {Rand(-2.2f, 2.2f), Rand(0.6f, 3.2f), Rand(-2.2f, 2.2f)};
         shards_.push_back({at, Vector3Add(out, Vector3Scale({vel.x, 0.0f, vel.z}, 0.15f)),
@@ -110,13 +112,13 @@ void Bottles::Smash(Vector3 at, Vector3 vel)
 void Bottles::DrawBottle(const Matrix& at) const
 {
     Model m = model_;
-    m.transform = MatrixMultiply(MatrixScale(kScale, kScale, kScale), at);
+    m.transform = MatrixMultiply(MatrixScale(kind_.scale, kind_.scale, kind_.scale), at);
     DrawModel(m, {0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
 }
 
 void Bottles::DrawHeld(const Dummy& thrower) const
 {
-    if (thrower.Body().HoldsBottle()) DrawBottle(thrower.Body().ThrowHandWorld());
+    if (thrower.Body().HoldsBottle() && (thrower.Boss() != nullptr) == kind_.boss) DrawBottle(thrower.Body().ThrowHandWorld());
 }
 
 void Bottles::Draw(const EnemyPool& pool) const
@@ -126,7 +128,7 @@ void Bottles::Draw(const EnemyPool& pool) const
         DrawHeld(pool[i]);
     for (const Bottle& b : bottles_) {
         // obrót wokół środka butelki, a nie wokół szyjki, za którą trzymała dłoń
-        const Matrix spin = MatrixMultiply(MatrixTranslate(0.0f, -0.05f * kScale, 0.0f), MatrixRotate(b.axis, b.angle));
+        const Matrix spin = MatrixMultiply(MatrixTranslate(0.0f, -0.05f * kind_.scale, 0.0f), MatrixRotate(b.axis, b.angle));
         DrawBottle(MatrixMultiply(spin, MatrixTranslate(b.pos.x, b.pos.y, b.pos.z)));
         DrawCylinder({b.pos.x, 0.012f, b.pos.z}, 0.14f, 0.14f, 0.005f, 12, Fade(BLACK, 0.3f));  // cień pokazuje, gdzie jest
     }
@@ -137,7 +139,7 @@ void Bottles::Draw(const EnemyPool& pool) const
         const Vector3 a = Vector3Add(s.pos, Vector3Transform({-k, -k * 0.6f, 0.0f}, r));
         const Vector3 b = Vector3Add(s.pos, Vector3Transform({k, -k * 0.3f, 0.0f}, r));
         const Vector3 c = Vector3Add(s.pos, Vector3Transform({0.0f, k, 0.0f}, r));
-        DrawTriangle3D(a, b, c, kGlass);
+        DrawTriangle3D(a, b, c, kind_.shards);
     }
     rlDrawRenderBatchActive();
     rlEnableBackfaceCulling();

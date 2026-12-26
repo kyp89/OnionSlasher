@@ -12,7 +12,7 @@ class EnemyPool;
 class GameMap;
 
 // Butelki rzucane przez przeciwników. Leci tam, gdzie gracz stał w chwili rzutu, więc wystarczy zejść z drogi.
-// Unik ją przepuszcza, blok i parada rozbijają ją o broń, ściany mapy zatrzymują. Innych przeciwników mija.
+// Tak samo latają cegły bossa (Kind). Unik ją przepuszcza, blok i parada rozbijają ją o broń, ściany mapy zatrzymują. Innych przeciwników mija.
 class Bottles {
 public:
     // Co butelka zrobiła graczowi w tej klatce
@@ -22,7 +22,15 @@ public:
         bool dodged;                // przeleciała przez unik
     };
 
-    bool Load(const std::string& glb, Shader shader);
+    // Czym się różnią butelka i cegła
+    struct Kind {
+        float scale = 1.35f;                     // butelka 0,29 m wygląda w dłoni buraka jak zabawka
+        Color shards = {120, 68, 28, 255};
+        const char* smashSound = "butelka_rozbicie";
+        bool boss = false;                       // w dłoni trzyma ją boss, a nie zwykły przeciwnik
+    };
+    bool Load(const std::string& glb, Shader shader, const Kind& kind);
+    bool Load(const std::string& glb, Shader shader) { return Load(glb, shader, Kind{}); }
     void Unload();
     void Clear() { bottles_.clear(); shards_.clear(); }
 
@@ -43,6 +51,7 @@ private:
     struct Shard { Vector3 pos, vel, axis; float angle, spin, size, t; };
 
     Model model_{};
+    Kind kind_;
     std::vector<Bottle> bottles_;
     std::vector<Shard> shards_;
 

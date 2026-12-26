@@ -58,6 +58,37 @@ void Dummy::Spawn(Vector3 position, float yaw)
     focus_ = maxFocus;
     lastFamily_ = -1;
     varietyStreak_ = 0;
+    Body().SetPoise(false);
+    brain_.Reset(bossRules_);
+}
+
+void Dummy::SetBossStats(bool on, const BossRules& rules)
+{
+    if (on) bossRules_ = rules;  // zdejmuje się tymi samymi liczbami, którymi się założyło
+    if (!isBoss_ || on == bossStats_) return;
+    bossStats_ = on;
+    const auto scale = [on](float& v, float by) { v = on ? v * by : v / by; };
+    for (auto& b : bodies_) {
+        scale(b->maxHp, boss_.hp * (1.0f + (float)bossLevel_ * bossRules_.nextHealth / 100.0f));
+        b->damageBuff = on ? 1.0f + (float)bossLevel_ * bossRules_.nextDamage / 100.0f : 1.0f;
+        b->bulletHealth = on ? bossRules_.bulletHealth / 100.0f : 0.0f;
+        scale(b->maxStamina, boss_.stamina);
+        scale(b->modelScale, boss_.size);
+        scale(b->hitRadius, boss_.size);
+        scale(b->hitHeightMax, boss_.size);
+        b->stunChanceTaken = on ? rules.stunChance / 100.0f : 1.0f;
+    }
+    scale(maxFocus, boss_.focus);
+    scale(engageDistance, boss_.size);
+    scale(tooCloseDistance, boss_.size);
+}
+
+void Dummy::SetBossLevel(int beaten)
+{
+    const BossRules rules = bossRules_;
+    SetBossStats(false, rules);
+    bossLevel_ = beaten;
+    SetBossStats(true, rules);
 }
 
 void Dummy::Unload()
@@ -142,7 +173,17 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
     if (waypoint) view_.yaw = std::atan2(waypoint->x - me.x, waypoint->z - me.z);           // albo tam, którędy obchodzi ścianę
 
     if (!target.IsAlive()) {  // gracz leży - stój i czekaj
+        if (isBoss_) brain_.Cancel(Body(), bossRules_);
         holdBlock_ = false;
+        Body().Update(in, view_, dt);
+        return;
+    }
+
+    // --- atak specjalny bossa ---
+    if (isBoss_ && brain_.Update(Body(), target, boss_, bossRules_, waypoint == nullptr, in, view_.yaw, dt)) {
+        holdBlock_ = pendingDodge_ = false;
+        comboTimer_ = -1.0f;
+        attackCooldown_ = std::fmax(attackCooldown_, 0.8f);
         Body().Update(in, view_, dt);
         return;
     }
@@ -163,6 +204,22 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
         if (gripTimer_ >= gripReactionDelay && Body().ToggleGrip()) gripTimer_ = 0.0f;
     }
     const bool canBlock = !target.IsHeavy() || Body().IsTwoHanded();  // jednorącz nie zatrzyma broni dwuręcznej
+
+    // --- boss: zwykły cios ma pierwszeństwo przed obroną, inaczej napierający gracz nie dałby mu ani razu uderzyć ---
+    if (isBoss_) {
+        attackCooldown_ -= dt;
+        const bool ready = !Body().IsAttacking() && !Body().IsStunned() && !Body().IsDodging() && !Body().IsExhausted();
+        if (attackCooldown_ <= 0.0f && dist <= engageDistance + 0.2f && !waypoint && ready) {
+            in.attack = true;
+            attackCooldown_ = Rand(attackCooldownMin, attackCooldownMax);
+            comboTimer_ = ((float)GetRandomValue(1, 100) <= comboChance) ? 0.25f : -1.0f;
+            holdBlock_ = pendingDodge_ = false;
+            decidedSwing_ = target.SwingId();
+            Body().Update(in, view_, dt);
+            return;
+        }
+        if (Body().IsAttacking()) holdBlock_ = pendingDodge_ = false;
+    }
 
     // --- obrona: decyzja raz na każdy cios gracza ---
     const int threat = target.ThreatSide();
@@ -192,7 +249,7 @@ void Dummy::Update(const Player& target, float dt, const Vector3* waypoint)
         pendingDodge_ = false;
     } else {
         // --- ruch / atak ---
-        attackCooldown_ -= dt;
+        if (!isBoss_) attackCooldown_ -= dt;
         strafeTimer_ -= dt;
         if (strafeTimer_ <= 0.0f) {
             strafeDir_ = (GetRandomValue(0, 1) == 0) ? -1.0f : 1.0f;

@@ -113,7 +113,9 @@ Shooting::Shot Shooting::Fire(Player& player, EnemyPool& pool, const GameMap& ma
     }
     if (hits == 0) return shot;
     if (body->IsEvading()) { shot.dodged = true; return shot; }
-    shot.result = body->ReceiveShot(player.Position(), gun->damage * player.damageBuff * (float)hits / (float)pellets, gun->shotStun);
+    const bool tough = body->bulletHealth > 0.0f;  // boss: kule ledwo go drasną
+    const float damage = tough ? body->maxHp * body->bulletHealth * (float)hits / (float)pellets : gun->damage * player.damageBuff * (float)hits / (float)pellets;
+    shot.result = body->ReceiveShot(player.Position(), damage, tough ? 0.0f : gun->shotStun);
     return shot;
 }
 

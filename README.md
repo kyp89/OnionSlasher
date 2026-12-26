@@ -15,7 +15,7 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `cebula_gracz_harcerz.glb`, `cebula_bohaterka_harcerka.glb` | Polish scout uniforms (ZHR), adult instructors |
 | `cebula_gracz_strazak.glb`, `cebula_bohaterka_strazaczka.glb` | Silesian volunteer firefighters (OSP) |
 | `cebula_gracz_strazak_prl.glb`, `cebula_bohaterka_strazaczka_prl.glb` | volunteer firefighters from the Star 25 era |
-| `cebula_gracz_garnitur.glb`, `cebula_gracz_bez_marynarki.glb`, `cebula_bohaterka_suknia_czarna.glb`, `cebula_bohaterka_suknia_czerwona.glb` | formal wear: a suit, the same without the jacket, a black and a red gown |
+| `cebula_gracz_garnitur.glb`, `cebula_gracz_bez_marynarki.glb`, `cebula_bohaterka_suknia_czarna.glb`, `cebula_bohaterka_suknia_czerwona.glb`, `cebula_bohaterka_suknia_*_krotka.glb` | formal wear: a suit, the same without the jacket, a black and a red gown, long or short |
 | `cebula.glb` | previous onion, temporary model for the heroine |
 | `dynia.glb` | enemy variant: pumpkin + baseball bat |
 | `burak_reworked.glb` | enemy variant: beet + axe |
@@ -74,9 +74,10 @@ Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) 
 | Reload the .ini files | F5 (Windows) | – |
 | Menu: settings, controls, start over, return to menu, quit | Esc | Options / Start |
 | Test info (show / hide) | F1 | – |
+| Boss portal at once (with F1 on) | B | – |
 | Mark a spot in the combat log | F2 (Windows) | – |
 
-The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, a Poprad valley highlander, a ZHR scout instructor, a volunteer firefighter, modern or from the Star 25 era, or formal wear in two versions; the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
+The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, a Poprad valley highlander, a ZHR scout instructor, a volunteer firefighter, modern or from the Star 25 era, or formal wear in two versions (four for the heroine); the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
 
 In the in-game menu (Esc) "Start over" restarts from the first fight with the same character, and "Return to menu" ends the run and goes back to the character screen. One run is the `Play` function in `src/main.cpp`: its state is local variables, so new ones reset by themselves.
 
@@ -119,6 +120,17 @@ A round means defeating the whole pool of enemies. Each one gives a skill point 
 - Health points are the ones on screen, where `zycie = 10` is 100 points (`Player::HP_SHOWN`), so +10 is one more sword hit.
 - Stamina regeneration grows with the bar, so a full bar takes the same time to come back.
 - Death does not take skills away. "Start over" and "Return to menu" reset them.
+
+**Modifiers** (sheet Modyfikatory in `notes/OnionSlasher.xlsx`). A bought node offers one of two modifiers for every full path of its segment, at no extra cost. A path can also be filled after buying the node. A postponed choice waits and the node pulses. The level (1-5) is how many times that modifier was chosen, only the value of the highest level counts, and different modifiers work together.
+
+| Path | Modifier 1, per level | Modifier 2, per level |
+| --- | --- | --- |
+| Attack power | +10% chance to stun on hit (1 s, melee weapons only, not kicks) | attacks with a weapon held in both hands: -10% stamina |
+| Attack speed | 20% faster movement | melee attacks with a weapon in one hand: -10% stamina |
+| Stamina | 20% faster recovery | exhaustion 1.2 to 2 times shorter |
+| Health | medkits heal 10 points more | +10% medkit chance, added to `apteczka_szansa` |
+
+Numbers: section `[modyfikatory]`. Resistance to modifier stuns: `Player::stunChanceTaken` (0.5 = half the chance, for bosses).
 
 Numbers, path length and the number of segments: section `[umiejetnosci]`. Code: rules and bonuses in `Skills.hpp/.cpp`, the window in `SkillMenu.hpp/.cpp`.
 
@@ -216,6 +228,25 @@ When the player keeps attacking the same enemy at close range, the enemy shoves 
 - The shove deals no damage, interrupts the player's blow and ignores blocks. A dodge avoids it. The player's blows do not interrupt it, a kick does.
 - Only one enemy shoves at a time. The follow-up leap costs no stamina and does not wait for the pool timer.
 - Numbers: `ustawienia.ini`, section `[napieranie]` (`pewne_po = 0` turns it off). Code: `Dummy::TrackPress`, `EnemyPool::UpdateShove`, `Player::StartShove`, `PressRules.hpp`.
+
+### Boss and its arena
+
+On a map that has its own arena (only the mine for now), a portal appears after every four fights won, instead of the next enemy pool. The game waits until the player walks into it. A label shows the distance, and an arrow at the screen edge points to a portal that is out of view. After the boss is defeated, a portal leads back to the map and the next regular fight. The player enters the arena with a full set of medkits. Beating a boss restores health and ammo, but gives no skill point and does not count towards the number of enemies. A player who dies in the arena respawns there (with medkits again) and the boss is back at full health.
+
+The mine's boss is the **Foreman** (Przodownik), a miner beetroot with a pickaxe: 3x health, the same stamina and 1.5x focus of a regular enemy, and half the chance of being stunned. Every next boss in the same game has 30% more health and 15% more damage on top of the first one (the second +30%, the third +60%). A shot from any gun takes only 0.1% of its health and does not stun. It strikes like any regular enemy (giving up defence when it is time to hit), and every few seconds uses one of three special attacks:
+
+- **Bricks:** 5-10 throws, one every 0.5 s, each aimed anew. Running sideways, dodging and blocking all work.
+- **Overhead series:** 3-5 strikes, each faster. If the player dodges, it leaps after them and strikes again. The pickaxe goes through a one-handed block, a two-handed block stops it.
+- **Spin:** after two sideways dodges within 8 s. It spins for 5-8 s with the pickaxe at arm's length and walks at the player.
+
+Hits do not interrupt these attacks, only a parry or a stun from a skill modifier does.
+
+The numbers are in `ustawienia.ini`, section `[boss]` (F5 reloads them). With F1 on, B opens the portal at once.
+
+A new boss or an arena for another map needs no code as long as these three attacks are enough:
+
+1. The arena is an ordinary map from the Blender add-on, exported to `assets/mapy/<map>/arena` (START = player, WROG = boss). It is not listed in the map menu.
+2. The boss is a section in `assets/bossowie.ini`: map, name, model, weapon, multipliers and attacks. With several bosses per map the game picks one at random.
 
 ### Guns
 

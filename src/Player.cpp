@@ -34,6 +34,7 @@ constexpr float kLeapShort = 1.6f, kLeapRecover = 0.6f;
 constexpr float kShoveFollow = 0.22f;      // s z wyciągniętą ręką po odepchnięciu
 constexpr float kShoveReach = 2.5f;        // m między postaciami
 constexpr float kThrowFollow = 0.4f;       // s ruchu ręki po wypuszczeniu butelki
+constexpr float kSpinBrake = 0.7f;         // s hamowania na końcu bączka
 constexpr float kSpecialFadeIn = 0.08f, kSpecialFadeOut = 0.12f;
 constexpr float kSwingSoundLead = 0.07f;  // s, o tyle świst broni wyprzedza fazę trafienia
 constexpr float kShotBuffer = 0.25f;       // s, wciśnięty strzał poczeka tyle na podniesienie broni i koniec przerwy
@@ -61,7 +62,7 @@ const char* kNames[] = {
     "Unik_Przod", "Unik_Tyl", "Unik_Lewo", "Unik_Prawo",
     "Blok_Lewa", "Blok_LewaGora", "Blok_Prawa", "Blok_PrawaGora",
     "Przewrot_Przod", "Przewrot_Tyl", "Przewrot_Lewo", "Przewrot_Prawo",
-    "Wypad", "Kopniecie", "Atak_Przod", "Atak_Przod", "Doskok",
+    "Wypad", "Kopniecie", "Atak_Przod", "Atak_Przod", "Doskok", "Baczek",
 };
 const char* kBlockNames[] = {"lewa", "lewa gora", "prawa", "prawa gora"};
 
@@ -241,7 +242,7 @@ void Player::StepSounds(A a, float before, float after, SoundEvent event)
     }
 }
 
-float Player::Seconds(A a) const { return a == Leap ? leapLand_ + kLeapRecover : (lib_.Length(anim_[a]) - 1.0f) / kFps; }
+float Player::Seconds(A a) const { return a == Spin ? spinEnd_ : a == Leap ? leapLand_ + kLeapRecover : (lib_.Length(anim_[a]) - 1.0f) / kFps; }
 
 float Player::MaxSpeedScale() const
 {
@@ -296,7 +297,8 @@ void Player::UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam
     const float speed = Speed();
     bool turn = false;
     float targetYaw = yaw_;
-    if (IsSpecial()) { targetYaw = specialYaw_; turn = true; }
+    if (IsSpinning()) {}  // obrót liczy UpdateSpin
+    else if (IsSpecial()) { targetYaw = specialYaw_; turn = true; }
     else if (rollMove && !arcDodge_) { targetYaw = rollYaw_; turn = true; }
     else if (sprinting_ && HasGun() && !IsDodging()) {
         const float move = WrapAngle(std::atan2(wish.x, wish.z) - cam.yaw);
@@ -564,6 +566,7 @@ void Player::StartAttack(const AttackInfo& info)
     atkTime_ = 0.0f;
     comboQueued_ = false;
     swingHeard_ = false;
+    strikeSpeed_ = strikeDamage_ = 1.0f;
     if (!attacking_) atkFadeIn_ = 0.0f;
     attacking_ = true;
     ++swingId_;
@@ -626,7 +629,7 @@ bool Player::StrikeTouches(const Player& defender, float r) const
         return defender.TestHit(foot, r, /*ignoreDodge*/ true);
     }
     const Vector3 tip = AxeHeadWorld();
-    if (!IsLunging() || !weapon_) {
+    if ((!IsLunging() && !IsSpinning()) || !weapon_) {
         // szybki cios przy małej liczbie klatek: ostrze nie może przeskoczyć celu między klatkami
         if (!swingStarted_) {
             const Vector3 pivot = {position_.x, position_.y + 1.2f, position_.z};  // ostrze idzie łukiem wokół barków
@@ -639,7 +642,7 @@ bool Player::StrikeTouches(const Player& defender, float r) const
         }
         return defender.TestHit(tip, r, true);
     }
-    // pchnięcie: ostrze może już być za przeciwnikiem, więc liczy się cała broń od dłoni
+    // pchnięcie i bączek: ostrze może już być za przeciwnikiem, więc liczy się cała broń od dłoni
     const Vector3 hand = Vector3Transform({0.0f, 0.0f, 0.0f}, MatrixMultiply(weaponXf_, WorldMatrix()));
     for (float t : {1.0f, 0.75f, 0.5f, 0.25f, 0.0f})
         if (defender.TestHit(Vector3Lerp(hand, tip, t), t == 1.0f ? r : 0.1f, true)) return true;
@@ -652,7 +655,8 @@ float Player::StrikeDamage() const
     if (IsLunging()) return base * lungeDamage;
     if (IsKicking()) return kickWeak_ ? 0.0f : base * kickDamage;
     if (IsLeaping()) return base * leapDamage_;
-    return attackWeak_ ? base * exhaustedDamage : base;
+    if (IsSpinning()) return base * spinDamage_;
+    return strikeDamage_ * (attackWeak_ ? base * exhaustedDamage : base);
 }
 
 bool Player::AxeSwingActive() const
@@ -808,7 +812,8 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
     }
     if (IsLeaping() && prev < leapLand_ && atkTime_ >= leapLand_) soundEvents_ |= SndSlam;
 
-    if (IsSpecial()) {
+    if (IsSpinning()) UpdateSpin(dt);
+    else if (IsSpecial()) {
         const bool lunge = IsLunging(), leap = IsLeaping();
         const float a = leap ? leapTakeoff_ : lunge ? kLungeMoveStart : kKickMoveStart;
         const float b = leap ? leapLand_ : lunge ? kLungeMoveEnd : kKickMoveEnd;
@@ -982,6 +987,7 @@ int Player::ThreatSide() const
         case AtkRight2: return 0;
         case Lunge:     return 0;  // pchnięcie prawą ręką
         case Leap:      return 1;  // znad głowy
+        case Spin:      return 2;  // obraca się w lewo, więc broń nadchodzi z prawej strony obrońcy
         default:        return -1;
     }
 }
@@ -1029,7 +1035,7 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
         blocking_ = false;
     }
 
-    if (IsShoving() && hp_ - damage > 0.001f) {  // odpychanie dokańcza mimo ciosu
+    if (!guardBroken && hp_ - damage > 0.001f && (IsShoving() || ResistsStun())) {  // odpychanie i atak bossa dokańcza mimo ciosu
         hp_ -= damage;
         flash_ = 0.3f;
         return HitResult::Damaged;
@@ -1070,7 +1076,7 @@ Player::HitResult Player::ReceiveShot(Vector3 attackerPos, float damage, float s
     flash_ = 0.3f;
     velocity_.x += away.x * 1.5f;
     velocity_.z += away.z * 1.5f;
-    if (stun > 0.0f && !IsShoving()) {  // ogłuszenie przerywa cios, blok i unik
+    if (stun > 0.0f && !IsShoving() && !ResistsStun()) {  // ogłuszenie przerywa cios, blok i unik
         StopDodge();
         healTime_ = -1.0f;
         attacking_ = false;
@@ -1092,6 +1098,12 @@ Player::HitResult Player::ReceiveKick(Vector3 attackerPos, float push, float dam
     const float d = Vector3Length(away);
     away = d > 0.001f ? Vector3Scale(away, 1.0f / d) : Vector3Negate(Forward());
 
+    if (poise_ && hp_ - damage > 0.001f) {  // bossa w trakcie ataku specjalnego nie da się odepchnąć
+        hp_ -= damage;
+        if (damage > 0.0f) flash_ = 0.3f;
+        return HitResult::Damaged;
+    }
+
     StopDodge();
     shoveTime_ = -1.0f;
     hp_ -= damage;
@@ -1111,12 +1123,13 @@ Player::HitResult Player::ReceiveKick(Vector3 attackerPos, float push, float dam
     const float v = push * std::fmax(grounded_ ? acceleration : acceleration * 0.3f, 1.0f);
     velocity_.x = away.x * v;
     velocity_.z = away.z * v;
-    stun_ = std::fmax(stun_, kickStun);
+    if (!ResistsStun()) stun_ = std::fmax(stun_, kickStun);
     return HitResult::Damaged;
 }
 
 void Player::OnAttackBlocked()
 {
+    if (poise_ || IsSpinning()) return;  // blok zatrzymuje jeden cios, a nie cały atak specjalny bossa
     attacking_ = false;  // cios odbity -> krótkie ogłuszenie atakującego
     comboQueued_ = false;
     (defenseFirst > 0.0f ? recoil_ : stun_) = 0.4f;
@@ -1138,6 +1151,15 @@ void Player::Heal(float amount)
     if (alive_) hp_ = std::fmin(maxHp, hp_ + amount);
 }
 
+bool Player::TryStun(Player& target) const
+{
+    if (HasGun() || !target.alive_ || target.IsShoving()) return false;
+    if ((float)GetRandomValue(0, 9999) >= perks.stunChance * target.stunChanceTaken * 100.0f) return false;
+    target.stun_ = std::fmax(target.stun_, perks.stunTime);
+    if (target.poise_) target.attacking_ = target.comboQueued_ = false;  // jedyne, co poza paradą przerywa atak specjalny bossa
+    return true;
+}
+
 void Player::OnAttackParried()
 {
     attacking_ = false;
@@ -1149,6 +1171,18 @@ float Player::TimeToHit() const
 {
     if (!attacking_ || atkTime_ > atk_.hitStart) return -1.0f;
     return (atk_.hitStart - atkTime_) / AttackSpeed();
+}
+
+void Player::Place(Vector3 position, float yaw)
+{
+    position_ = position;
+    velocity_ = {0, 0, 0};
+    yaw_ = yaw;
+    attacking_ = jumping_ = dodging_ = rolling_ = blocking_ = false;
+    comboQueued_ = nextWaits_ = false;
+    throwTime_ = shoveTime_ = healTime_ = -1.0f;
+    grounded_ = true;
+    springs_.Reset();
 }
 
 void Player::Respawn(Vector3 position, float yaw)
@@ -1164,7 +1198,7 @@ void Player::Respawn(Vector3 position, float yaw)
     appear_ = appearTime;
     if (appearTime > 0.0f) soundEvents_ |= SndAppear;
     stun_ = recoil_ = dodgeBuffer_ = cutFade_ = flash_ = dazeW_ = 0.0f;
-    dazed_ = false;
+    dazed_ = poise_ = false;
     attacking_ = jumping_ = dodging_ = rolling_ = blocking_ = false;
     throwTime_ = shoveTime_ = healTime_ = -1.0f;
     throwW_ = shoveW_ = healW_ = 0.0f;
@@ -1600,6 +1634,18 @@ Player::Hold Player::LeapHold(float t) const
     return rest > 0.0f ? BlendHold(hold, RestHold(), rest) : hold;
 }
 
+// Bączek: najpierw broń cofnięta za plecy, potem poziomo na całą długość rąk. Tułów odchyla się, żeby ją zrównoważyć
+Player::Hold Player::SpinHold() const
+{
+    const Hold out = MakeHold({-0.1f, -0.25f, bodyRadius_ + 1.6f}, {0.0f, 0.02f, 1.0f}, {1.0f, 0.0f, 0.0f}, 0.0f, -0.16f);
+    const float r = bodyRadius_ + kHandGap;
+    const Hold back = MakeHold({-0.75f * r, -0.4f, 0.65f * r}, {-0.92f, 0.1f, -0.35f}, {-0.35f, 0.0f, 0.92f}, -0.8f, 0.0f);
+    const float w = spinWindup_;
+    if (atkTime_ < w) return BlendHold(back, out, Smooth((atkTime_ - w * 0.65f) / (w * 0.35f)));
+    const float rest = Smooth((atkTime_ - (spinEnd_ - 0.35f)) / 0.35f);
+    return rest > 0.0f ? BlendHold(out, RestHold(), rest) : out;
+}
+
 // Wypad: broń leży poziomo, cofa się do prawego biodra, a potem obie ręce wypychają ją prosto w tors przeciwnika.
 // Położenie, skręt i pochylenie względem kierunku wypadu (thrustW_), a nie tułowia z animacji
 Player::Hold Player::LungeHold(float t) const
@@ -1636,7 +1682,7 @@ Quaternion Player::AboveGround(Vector3 pos, Quaternion rot, bool ahead) const
 
 void Player::ApplyTwoHandPose(float dt)
 {
-    const bool show = weapon_ && !HasGun() && (IsTwoHanded() || IsLeaping());  // doskok zawsze oburącz
+    const bool show = weapon_ && !HasGun() && (IsTwoHanded() || IsLeaping() || IsSpinning());  // doskok i bączek zawsze oburącz
     holdW_ = Approach(holdW_, show ? 1.0f : 0.0f, dt / 0.15f);
     if (holdW_ <= 0.0f) { holdKey_ = -1; return; }
     if (!weapon_ || HasGun() || axeBone_ < 0 || bodyBone_ < 0) return;
@@ -1644,15 +1690,18 @@ void Player::ApplyTwoHandPose(float dt)
 
     // 1) Dokąd idzie broń. Każda zmiana ruchu zaczyna się tam, gdzie broń właśnie jest
     const bool swing = attacking_ && !IsKicking();
-    const int key = swing ? 100 + swingId_ : blocking_ ? 1 + blockDir_ : 0;
+    const int key = IsSpinning() ? 99 : swing ? 100 + swingId_ :  // kolejne obroty bączka to jeden ruch
+                     blocking_ ? 1 + blockDir_ : 0;
     if (key != holdKey_) {
-        holdBlend_ = holdKey_ < 0 ? 0.0f : blocking_ ? 0.1f : holdKey_ >= 100 ? kHoldReturn : 0.2f;
+        holdBlend_ = holdKey_ < 0 ? 0.0f : blocking_ ? 0.1f : holdKey_ >= 99 ? kHoldReturn : 0.2f;
         holdFrom_ = hold_;
         holdKey_ = key;
         holdTime_ = 0.0f;
     }
     holdTime_ += dt;
-    if (IsLeaping()) {
+    if (IsSpinning()) {
+        hold_ = BlendHold(holdFrom_, SpinHold(), Smooth(atkTime_ / std::fmin(0.3f, spinWindup_ * 0.6f)));
+    } else if (IsLeaping()) {
         hold_ = BlendHold(holdFrom_, LeapHold(atkTime_), holdBlend_ > 0.0f ? Smooth(holdTime_ / holdBlend_) : 1.0f);
     } else if (swing && !IsLunging()) {
         const float back = atk_.hitStart * kSwingWindup, end = atk_.hitEnd + kSwingFollow;
@@ -1744,7 +1793,7 @@ void Player::ApplyTwoHandPose(float dt)
 // ---------------------------------------------------------------------------------------------
 bool Player::StartLeap(const RangedRules& rules)
 {
-    if (!IsTargetable() || !weapon_ || HasGun() || attacking_ || IsThrowing() || IsShoving() || IsDodging() || jumping_ || !grounded_ || stun_ > 0.0f) return false;
+    if (!IsTargetable() || !weapon_ || HasGun() || (attacking_ && !(poise_ && StrikeLanded())) || IsThrowing() || IsShoving() || IsDodging() || jumping_ || !grounded_ || stun_ > 0.0f) return false;
     if (stamina_ < rules.leapCost) return false;
     Spend(rules.leapCost);
     leapTakeoff_ = std::fmax(rules.leapWindup, 0.1f);
@@ -1766,14 +1815,15 @@ void Player::AimLeap(Vector3 target)
         specialYaw_ = std::atan2(target.x - position_.x, target.z - position_.z);
 }
 
-bool Player::StartThrow(const RangedRules& rules)
+bool Player::StartThrow(const RangedRules& rules, bool again)
 {
-    if (!IsTargetable() || attacking_ || IsThrowing() || IsShoving() || IsDodging() || jumping_ || stun_ > 0.0f) return false;
+    if (!IsTargetable() || attacking_ || (IsThrowing() && !(again && throwTime_ > throwWindup_)) || IsShoving() || IsDodging() || jumping_ || stun_ > 0.0f) return false;
     if (bodyBone_ < 0 || armBones_[1][2] < 0 || axeBone_ < 0 || stamina_ < rules.throwCost) return false;
     Spend(rules.throwCost);
     throwWindup_ = std::fmax(rules.throwWindup, 0.1f);
+    throwAgain_ = again && IsThrowing();
     throwTime_ = 0.0f;
-    soundEvents_ |= SndThrowReady;
+    if (!again) soundEvents_ |= SndThrowReady;
     return true;
 }
 
@@ -1799,7 +1849,8 @@ void Player::ApplyThrowPose(float dt)
     for (int b : armBones_[1]) if (b < 0) return;
     // 0 = ręka z tyłu, 1 = wyciągnięta w przód (butelka wylatuje w połowie), po rzucie opada
     constexpr float kSnap = 0.12f;
-    const float k = IsThrowing() ? Smooth((throwTime_ - throwWindup_ + kSnap * 0.5f) / kSnap) : 1.0f;
+    float k = IsThrowing() ? Smooth((throwTime_ - throwWindup_ + kSnap * 0.5f) / kSnap) : 1.0f;
+    if (IsThrowing() && throwAgain_) k = std::fmax(k, 1.0f - Smooth(throwTime_ / (throwWindup_ * 0.6f)));  // z wyprostu wraca nad bark
     const float w = Smooth(throwW_);
     RotateTorso(QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, Lerp(0.6f, -0.45f, k) * w));
 
@@ -1816,6 +1867,68 @@ void Player::ApplyThrowPose(float dt)
     std::vector<float> mask(pose_.size(), 0.0f);
     for (int b : armBones_[1]) mask[b] = 1.0f;
     BlendPoseMasked(pose_, tmp_, w, mask);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ataki bossów
+// ---------------------------------------------------------------------------------------------
+bool Player::StartChop(float speed, float damage)
+{
+    if (!IsTargetable() || HasGun() || IsThrowing() || IsShoving() || IsDodging() || jumping_ || stun_ > 0.0f) return false;
+    if (attacking_ && !StrikeLanded()) return false;
+    blocking_ = false;
+    attackWeak_ = false;
+    StartAttack(FirstStrike(anim_[AtkFwd1] >= 0 ? AtkFwd1 : AtkStand1));
+    strikeSpeed_ = std::fmax(speed, 0.1f);
+    strikeDamage_ = damage;
+    return true;
+}
+
+bool Player::StartSpin(const BossRules& rules, float seconds)
+{
+    if (!IsTargetable() || !weapon_ || HasGun() || attacking_ || IsThrowing() || IsShoving() || IsDodging() || jumping_ || stun_ > 0.0f) return false;
+    spinWindup_ = std::fmax(rules.spinWindup, 0.2f);
+    spinEnd_ = spinWindup_ + std::fmax(seconds, kSpinBrake + 0.3f);
+    spinTurn_ = std::fmax(rules.spinTurn, 0.2f);
+    spinSpeed_ = rules.spinSpeed;
+    spinDamage_ = rules.spinDamage;
+    spinAngle_ = 0.0f;
+    spinTarget_ = position_;
+    blocking_ = false;
+    StartSpecial({Spin, Count, 99.0f, spinWindup_, spinWindup_, spinEnd_ - kSpinBrake * 0.5f}, yaw_, 0.0f);
+    return true;
+}
+
+void Player::StopSpin()
+{
+    if (!IsSpinning() || atkTime_ >= spinEnd_ - kSpinBrake) return;
+    spinEnd_ = std::fmax(atkTime_, spinWindup_) + kSpinBrake;
+    atk_.hitEnd = spinEnd_ - kSpinBrake * 0.5f;
+}
+
+float Player::SpinRate() const
+{
+    return Smooth((atkTime_ - spinWindup_ * 0.8f) / 0.35f) * (1.0f - Smooth((atkTime_ - (spinEnd_ - kSpinBrake)) / kSpinBrake));
+}
+
+void Player::UpdateSpin(float dt)
+{
+    const float rate = SpinRate();
+    const float step = 2.0f * PI / spinTurn_ * rate * dt;
+    yaw_ = specialYaw_ = WrapAngle(yaw_ + step);
+    spinAngle_ += step;
+    if (spinAngle_ >= 2.0f * PI) {  // nowy obrót = nowy zamach, może trafić jeszcze raz
+        spinAngle_ -= 2.0f * PI;
+        if (AxeSwingActive()) { ++swingId_; soundEvents_ |= SndSwing; }
+    }
+    // idzie za celem, ale skręca powoli, więc da się go wyminąć
+    Vector3 to = {spinTarget_.x - position_.x, 0.0f, spinTarget_.z - position_.z};
+    const float dist = Vector3Length(to);
+    const float want = spinSpeed_ * rate * Saturate(dist / 0.8f);
+    if (dist > 0.01f) to = Vector3Scale(to, want / dist);
+    const float k = 1.0f - std::exp(-2.5f * dt);
+    velocity_.x += (to.x - velocity_.x) * k;
+    velocity_.z += (to.z - velocity_.z) * k;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1984,6 +2097,7 @@ void Player::ApplyUpperBody(const LocalPose& src, float w)
 
 void Player::SampleSpecial()
 {
+    if (specialAnim_ == Spin) { lib_.Sample(anim_[Idle], idleTime_ * kFps, true, tmp_); return; }
     if (specialAnim_ != Leap) { lib_.Sample(anim_[specialAnim_], specialTime_ * kFps, false, tmp_); return; }
     // nogi z animacji skoku, rozciągniętej na przysiad, lot i podnoszenie się
     const float t = specialTime_;

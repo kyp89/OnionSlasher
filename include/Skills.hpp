@@ -18,10 +18,21 @@ struct SkillRules {
     float hubAttackSpeed = 5.0f;
     float hubStamina = 20.0f;
     float hubHealth = 20.0f;
+    // Modyfikatory z węzłów: [Skill][który], za każdy poziom. Leczenie w punktach z ekranu, reszta w %
+    float mods[4][2] = {{10.0f, 10.0f}, {20.0f, 10.0f}, {20.0f, 20.0f}, {10.0f, 10.0f}};
+    float modStun = 1.0f;        // s
 };
 
 enum class Skill { Damage, AttackSpeed, Stamina, Health };  // kolejność ścieżek od lewej, jak na szkicu
 constexpr int SKILL_COUNT = 4;
+
+// Modyfikatory ścieżek, po dwa na każdą:
+//  - siła ataku: szansa na ogłuszenie białą bronią | tańsze ciosy bronią dwuręczną
+//  - szybkość ataku: szybsze poruszanie się | tańsze ciosy bronią jednoręczną
+//  - stamina: szybsze odnawianie | krótsze wycieńczenie
+//  - zdrowie: apteczki leczą mocniej | apteczki wypadają częściej
+constexpr int MOD_COUNT = 2;
+constexpr int MOD_TIERS = 5;
 
 // Punkt drzewka: poziom ścieżki albo węzeł na końcu segmentu
 struct SkillNode {
@@ -35,13 +46,15 @@ struct SkillNode {
 
 // Umiejętności pasywne jednej rozgrywki. Segment to cztery ścieżki, które schodzą się w węźle. Węzeł otwiera
 // pełna dowolna ścieżka segmentu, a sam otwiera następny segment. Do pominiętych punktów można wrócić.
+// Kupiony węzeł daje po jednym modyfikatorze z każdej pełnej ścieżki swojego segmentu, także zapełnionej później.
+// Ten sam modyfikator wzięty kolejny raz ma wyższy poziom.
 class SkillTree {
 public:
     static constexpr int MAX_SEGMENTS = 20;
 
     // Statystyki postaci z pliku ustawień, bez umiejętności
     struct Base {
-        float maxHp, maxStamina, staminaRegen, attackSpeedBuff, damageBuff;
+        float maxHp, maxStamina, staminaRegen, exhaustedDelay, moveSpeedBuff, attackSpeedBuff, damageBuff;
         static Base Of(const Player& player);
         void Restore(Player& player) const;
     };
@@ -61,6 +74,14 @@ public:
 
     float NodeBonus(const SkillNode& node, Skill skill) const;  // % albo punkty
     float Bonus(Skill skill) const;                             // suma ze wszystkich wykupionych
+
+    int PendingPath(int segment) const;  // ścieżka, z której można teraz wybrać modyfikator, -1 = żadna
+    int Choice(int segment, int path) const { return mods_[segment][path] - 1; }  // wybrany modyfikator, -1 = brak
+    bool ChooseMod(int segment, int path, int mod);
+    int ModTier(Skill skill, int mod) const;                 // 0 = nie ma, najwyżej MOD_TIERS
+    float ModValue(Skill skill, int mod, int tier) const;    // % albo punkty z ekranu
+    float ModValue(Skill skill, int mod) const { return ModValue(skill, mod, ModTier(skill, mod)); }
+
     // Statystyki gracza = base + umiejętności
     void Apply(Player& player, const Base& base) const;
 
@@ -70,4 +91,5 @@ private:
     int points_ = 0;
     std::array<std::array<int, SKILL_COUNT>, MAX_SEGMENTS> taken_{};  // poziomy w ścieżkach
     std::array<bool, MAX_SEGMENTS> hubs_{};
+    std::array<std::array<int, SKILL_COUNT>, MAX_SEGMENTS> mods_{};   // 0 = nie wybrano, inaczej numer modyfikatora + 1
 };

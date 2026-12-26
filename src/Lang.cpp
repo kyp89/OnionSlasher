@@ -30,8 +30,8 @@ EM_JS(void, StoreLanguage, (int polish), {
 #define LINE3_EN "Mouse - camera, wheel - zoom, L - language, Esc - release mouse / menu, F1 - test info"
 #define LINE3_PL "Mysz - kamera, kolko - zoom, L - jezyk, Esc - zwolnij mysz / menu, F1 - testowanie"
 #else
-#define LINE3_EN "Mouse - camera, wheel - zoom, TAB - cursor, L - language, Esc - menu, F1 - test info, F5 - reload .ini"
-#define LINE3_PL "Mysz - kamera, kolko - zoom, TAB - kursor, L - jezyk, Esc - menu, F1 - testowanie, F5 - wczytaj .ini"
+#define LINE3_EN "Mouse - camera, wheel - zoom, TAB - cursor, L - language, Esc - menu, F1 - test info (B - boss portal), F5 - reload .ini"
+#define LINE3_PL "Mysz - kamera, kolko - zoom, TAB - kursor, L - jezyk, Esc - menu, F1 - testowanie (B - portal), F5 - wczytaj .ini"
 #endif
 
 namespace {
@@ -83,7 +83,7 @@ const Strings ENGLISH = {
     "PUSHED BACK!",
     "MISS!",
     "-%d focus",
-    "+%d%% HP",
+    "+%d HP",
     "Health restored",
     "Full health",
     "Medkit %d/%d",
@@ -92,6 +92,8 @@ const Strings ENGLISH = {
     "Injecting...",
     "H / {dpad_down}",
     "DUMMY   defeated: %d",
+    "Portal: boss fight",
+    "Portal: way back",
 
     "Marked in the combat log",
     "Combat log is off (rejestr_walki)",
@@ -104,9 +106,9 @@ const Strings ENGLISH = {
     "Choose your character",
     {"Hero", "Heroine"},
     "temporary model",
-    {{"Classic outfit", "Christmas outfit", "Builder outfit", "Miner, gala", "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter", "Retro firefighter", "Suit", "Suit, no jacket", ""},
+    {{"Classic outfit", "Christmas outfit", "Builder outfit", "Miner, gala", "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter", "Retro firefighter", "Suit", "Suit, no jacket", "", "", ""},
      {"Classic outfit", "Christmas, long dress", "Christmas, short dress", "Builder outfit", "Miner, gala",
-      "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter", "Retro firefighter", "Black gown", "Red gown"}},
+      "Miner, work", "Poprad highlander", "Scout, ZHR", "Firefighter", "Retro firefighter", "Black gown", "Red gown", "Black gown, short", "Red gown, short"}},
     "Left / right - character, up / down - outfit, Enter / {cross} / click - next",
 
     "Choose a map",
@@ -149,6 +151,19 @@ const Strings ENGLISH = {
     "Enter / {cross} - choose, Esc / {circle} - back to the tree",
     "+%d skill point",
     "Skill points: %d   (K / {r3})",
+
+    "Modifier: %s",
+    {{"Stun chance (melee)", "Cheaper two-handed attacks"},
+     {"Faster movement", "Cheaper one-handed attacks"},
+     {"Faster stamina recovery", "Shorter exhaustion"},
+     {"Stronger medkits", "More medkits"}},
+    {{"+%g%%", "-%g%% stamina"}, {"x%g", "-%g%% stamina"}, {"x%g", "x%g"}, {"+%g health", "+%g%% chance"}},
+    {{"stun +%g%%", "2-hand cost -%g%%"}, {"move x%g", "1-hand cost -%g%%"}, {"regen x%g", "shorter exhaust. x%g"}, {"medkit +%g", "chance +%g%%"}},
+    "Level %d",
+    "now %s",
+    "Arrows / {dpad} and Enter / {cross} - choose, Esc / {circle} - later",
+    "Enter / {cross} / click - choose a modifier",
+    "STUNNED!",
 };
 
 const Strings POLISH = {
@@ -198,7 +213,7 @@ const Strings POLISH = {
     "ODEPCHNIETY!",
     "PUDLO!",
     "-%d skupienia",
-    "+%d%% zycia",
+    "+%d zycia",
     "Zycie odnowione",
     "Pelne zycie",
     "Apteczka %d/%d",
@@ -207,6 +222,8 @@ const Strings POLISH = {
     "Zastrzyk...",
     "H / {dpad_down}",
     "MANEKIN   zabity: %d",
+    "Portal: walka z bossem",
+    "Portal: powrot",
 
     "Zaznaczono w rejestrze walki",
     "Rejestr walki jest wylaczony (rejestr_walki)",
@@ -219,9 +236,9 @@ const Strings POLISH = {
     "Wybierz postac",
     {"Bohater", "Bohaterka"},
     "model tymczasowy",
-    {{"Stroj zwykly", "Stroj swiateczny", "Stroj budowlanca", "Gornik, galowy", "Gornik, roboczy", "Czarny Goral", "Harcerz ZHR", "Strazak OSP", "Strazak PRL", "Garnitur", "Bez marynarki", ""},
+    {{"Stroj zwykly", "Stroj swiateczny", "Stroj budowlanca", "Gornik, galowy", "Gornik, roboczy", "Czarny Goral", "Harcerz ZHR", "Strazak OSP", "Strazak PRL", "Garnitur", "Bez marynarki", "", "", ""},
      {"Stroj zwykly", "Swiateczny, dluga", "Swiateczny, krotka", "Stroj budowlanca", "Gornik, galowy",
-      "Gornik, roboczy", "Czarna Goralka", "Harcerka ZHR", "Strazaczka OSP", "Strazaczka PRL", "Suknia czarna", "Suknia czerwona"}},
+      "Gornik, roboczy", "Czarna Goralka", "Harcerka ZHR", "Strazaczka OSP", "Strazaczka PRL", "Suknia czarna", "Suknia czerwona", "Czarna, krotka", "Czerwona, krotka"}},
     "Lewo / prawo - postac, gora / dol - stroj, Enter / {cross} / klik - dalej",
 
     "Wybierz mape",
@@ -264,6 +281,19 @@ const Strings POLISH = {
     "Enter / {cross} - wybor, Esc / {circle} - wroc do drzewka",
     "+%d punkt umiejetnosci",
     "Punkty umiejetnosci: %d   (K / {r3})",
+
+    "Modyfikator: %s",
+    {{"Szansa na ogluszenie", "Tansze ciosy dwureczna"},
+     {"Szybsze poruszanie sie", "Tansze ciosy jednoreczna"},
+     {"Szybsze odnawianie staminy", "Krotsze wyczerpanie"},
+     {"Mocniejsze apteczki", "Czestsze apteczki"}},
+    {{"+%g%%", "-%g%% staminy"}, {"x%g", "-%g%% staminy"}, {"x%g", "x%g"}, {"+%g pkt", "+%g%% szans"}},
+    {{"ogluszenie +%g%%", "dwur. -%g%%"}, {"ruch x%g", "jednor. -%g%%"}, {"odnaw. x%g", "krotsze wyczerp. x%g"}, {"apteczka +%g", "szansa +%g%%"}},
+    "Poziom %d",
+    "teraz %s",
+    "Strzalki / {dpad} i Enter / {cross} - wybor, Esc / {circle} - pozniej",
+    "Enter / {cross} / klik - wybierz modyfikator",
+    "OGLUSZONY!",
 };
 
 Language g_language = Language::Polish;

@@ -30,6 +30,7 @@ add_executable(OnionSlasher
     src/main.cpp
     src/AnimPose.cpp
     src/Audio.cpp
+    src/Boss.cpp
     src/Bottles.cpp
     src/ButtonIcons.cpp
     src/CharacterMenu.cpp
@@ -48,6 +49,7 @@ add_executable(OnionSlasher
     src/Music.cpp
     src/Platform.cpp
     src/Player.cpp
+    src/Portal.cpp
     src/SeeThrough.cpp
     src/Settings.cpp
     src/SettingsMenu.cpp

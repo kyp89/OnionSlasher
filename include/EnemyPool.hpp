@@ -14,10 +14,24 @@
 //    aż do maxAtOnce
 //  - każdy wygląd (wariant) istnieje tylko raz, więc dwóch takich samych nigdy nie ma naraz. Przeciwników
 //    jest więc najwyżej tylu, ile wczytanych wyglądów
+//  - co fightsPerPortal walk, jeśli mapa ma arenę i bossa, zamiast następnej puli otwiera się portal (OpenGate).
+//    Pula czeka, aż gracz wejdzie: EnterArena zaczyna walkę z bossem, a po niej portal powrotny i LeaveArena
 class EnemyPool {
 public:
     bool Load(const std::vector<std::pair<std::string, const Weapon*>>& variants, Shader shader);
     void Unload();
+    // Bossowie z bossowie.ini, wszystkich map. Bez modelu albo broni boss jest pomijany
+    void LoadBosses(const std::vector<BossDef>& defs, const WeaponList& weapons, Shader shader);
+
+    // --- portal i arena bossa ---
+    enum class Gate { None, ToArena, Back };
+    Gate OpenGate() const { return gate_; }              // portal, w który gracz może teraz wejść
+    void SetBossMap(const std::string& mapWithArena);    // "" = ta mapa nie ma areny, więc portali nie będzie
+    void EnterArena(const GameMap* arena, Vector3 playerPos);
+    void LeaveArena(const GameMap* map, Vector3 playerPos);
+    bool InArena() const { return inArena_; }
+    void SummonPortal();                                 // testowanie: portal od razu, bez kończenia walki
+    void OnPlayerRespawned();
     // Druga broń dla wyglądu z tego pliku .glb: przeciwnik losuje przy każdym pojawieniu się
     void AddWeapon(const std::string& characterGlb, const Weapon* weapon)
     {
@@ -28,10 +42,10 @@ public:
     // Bez mapy (nullptr albo niewczytana) przeciwnicy stają na łuku wokół środka areny
     void SetMap(const GameMap* map) { map_ = map; }
     // Obecna walka od nowa, np. po zmianie mapy
-    void Restart(Vector3 playerPos) { lastTarget_ = playerPos; --fight_; NextPool(); }
+    void Restart(Vector3 playerPos) { lastTarget_ = playerPos; --fight_; --round_; NextPool(); }
 
     // Nowa gra: od pierwszej walki, licznik pokonanych od zera
-    void StartOver(Vector3 playerPos) { defeated_ = 0; fight_ = 1; Restart(playerPos); }
+    void StartOver(Vector3 playerPos) { defeated_ = bossesBeaten_ = 0; fight_ = round_ = 1; Restart(playerPos); }
 
     // Ustawienia z pliku. fightsPerExtra: co ile walk dodatkowy przeciwnik (0 = zawsze jeden)
     void SetRules(float fightsPerExtra, float maxAtOnce) { fightsPerExtra_ = (int)fightsPerExtra; maxAtOnce_ = (int)maxAtOnce; }
@@ -41,6 +55,7 @@ public:
     const PressRules& Press() const { return press_; }
     // Przeciwnik i właśnie odepchnął gracza: może od razu skoczyć za nim
     void OnShoveLanded(int i);
+    void SetBossRules(const BossRules& rules);
     void OnSettingsChanged(bool reset);
 
     void Update(const Player& target, float dt);
@@ -51,9 +66,12 @@ public:
     int Count() const { return (int)active_.size(); }    // ilu przeciwników ma obecna pula
     Dummy& operator[](int i) { return *active_[i]; }
     const Dummy& operator[](int i) const { return *active_[i]; }
-    std::vector<std::unique_ptr<Dummy>>& All() { return all_; }  // także ci spoza obecnej puli (np. wczytanie ustawień)
+    std::vector<std::unique_ptr<Dummy>>& All() { return all_; }  // także ci spoza obecnej puli
+    std::vector<Dummy*> Everyone() const;                // i jeszcze bossowie (np. wczytanie ustawień)
     int Defeated() const { return defeated_; }           // pokonani od początku gry
-    int Fight() const { return fight_; }                 // numer obecnej walki, od 1
+    int Fight() const { return fight_; }                 // numer obecnej walki, od 1. Walki z bossami się nie liczą
+    int Round() const { return round_; }                 // to samo razem z bossami: życie i amunicja po rundzie
+    int BossesBeaten() const { return bossesBeaten_; }   // w tej grze
 
     // Cel locka: żywy przeciwnik w zasięgu, najbliżej kierunku patrzenia kamery. Raz wybrany cel
     // zostaje, dopóki żyje i jest w zasięgu. -1 = brak
@@ -69,6 +87,15 @@ private:
     std::vector<bool> counted_;                 // śmierć już policzona
     int defeated_ = 0;
     int fight_ = 0;
+    int round_ = 0;
+    std::vector<std::unique_ptr<Dummy>> bosses_;
+    std::string bossMap_;
+    BossRules bossRules_;
+    Gate gate_ = Gate::None;
+    bool inArena_ = false;
+    int bossesBeaten_ = 0;
+    Dummy* PickBoss() const;                    // losowy boss tej mapy, nullptr = nie ma
+    void StartActive(const std::vector<Dummy*>& enemies);
     int fightsPerExtra_ = 3;
     int maxAtOnce_ = 6;
     const GameMap* map_ = nullptr;

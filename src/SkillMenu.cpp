@@ -58,14 +58,15 @@ template <class F> void ForEachNode(const SkillTree& t, F f)
 
 bool Unlocked(State s) { return s == State::Available || s == State::NoPoints; }
 
-// Zaznaczenie na początek: węzeł, a jak go nie ma, następny punkt jak najniżej w drzewku
+// Zaznaczenie na początek: węzeł z niewybranym modyfikatorem, potem węzeł do kupienia, a jak go nie ma, następny punkt jak najniżej w drzewku
 SkillNode FirstChoice(const SkillTree& t)
 {
-    SkillNode best;
+    SkillNode best, pending{-1, SkillNode::HUB, 0};
     ForEachNode(t, [&](const SkillNode& n) {
+        if (n.IsHub() && t.PendingPath(n.segment) >= 0) pending = n;
         if (Unlocked(t.StateOf(n)) && (n.segment > best.segment || n.IsHub() || !Unlocked(t.StateOf(best)))) best = n;
     });
-    return best;
+    return pending.segment >= 0 ? pending : best;
 }
 
 // column: ścieżka, do której wraca się z węzła
@@ -90,6 +91,15 @@ std::string BonusText(Skill skill, float value)
 {
     const bool percent = skill == Skill::Damage || skill == Skill::AttackSpeed;
     return TextFormat("+%g%s", value, percent ? "%" : "");
+}
+
+// Modyfikatory liczone jako mnożnik (x1.2), reszta jako wartość dodawana albo odejmowana
+bool IsFactor(Skill skill, int mod) { return skill == Skill::Stamina || (skill == Skill::AttackSpeed && mod == 0); }
+
+std::string ModText(const SkillTree& t, const char* const (&formats)[SKILL_COUNT][MOD_COUNT], Skill skill, int mod, int tier)
+{
+    const float value = t.ModValue(skill, mod, tier);
+    return TextFormat(formats[(int)skill][mod], IsFactor(skill, mod) ? 1.0f + value / 100.0f : value);
 }
 
 void DrawCenteredAt(const char* text, float x, float y, int size, Color c)
@@ -129,7 +139,8 @@ void DrawNode(const SkillTree& t, const SkillNode& n, float scroll, bool selecte
     const Color color = n.IsHub() ? menu::ACCENT : COLORS[n.path];
     const Color dark = {30, 38, 30, 255};
 
-    if (state == State::Available)  // pulsuje: można kupić
+    const bool pending = n.IsHub() && t.PendingPath(n.segment) >= 0;
+    if (state == State::Available || pending)  // pulsuje: można kupić albo wybrać modyfikator
         DrawCircleV(at, r + 7.0f + 2.5f * std::sin((float)GetTime() * 5.0f), Fade(color, 0.35f));
     DrawCircleV(at, r, taken || open ? color : Color{95, 105, 95, 255});
     DrawCircleV(at, r - (n.IsHub() ? 5.0f : 3.0f), taken && !n.IsHub() ? color : dark);
@@ -141,6 +152,15 @@ void DrawNode(const SkillTree& t, const SkillNode& n, float scroll, bool selecte
             const std::string text = BonusText((Skill)i, t.NodeBonus(n, (Skill)i));
             DrawCenteredAt(text.c_str(), at.x + (i % 2 ? 19.0f : -18.0f), at.y + (i / 2 ? 11.0f : -10.0f), 16,
                            taken || open ? COLORS[i] : Fade(COLORS[i], 0.6f));
+        }
+        // wybrane modyfikatory: znaczki z numerem na dole węzła, w kolorach ścieżek
+        for (int i = 0; i < SKILL_COUNT; ++i) {
+            if (t.Choice(n.segment, i) < 0) continue;
+            const float a = (90.0f - ((float)i - (SKILL_COUNT - 1) * 0.5f) * 32.0f) * DEG2RAD;
+            const Vector2 pip = {at.x + std::cos(a) * r, at.y + std::sin(a) * r};
+            DrawCircleV(pip, 11.0f, dark);
+            DrawCircleV(pip, 9.0f, COLORS[i]);
+            DrawCenteredAt(TextFormat("%d", t.Choice(n.segment, i) + 1), pip.x, pip.y + 1.0f, 14, dark);
         }
         return;
     }
@@ -182,9 +202,9 @@ void DrawPanel(const SkillTree& t, const SkillNode& selected)
     const int x = (int)p.x + 20, right = (int)(p.x + p.width) - 20;
     int y = (int)p.y + 20;
     DrawText(s.skills, x, y, 32, menu::ACCENT);
-    y += 48;
+    y += 42;
     DrawText(TextFormat(s.skillPointsFmt, t.Points()), x, y, 22, t.Points() > 0 ? WHITE : GRAY);
-    y += 48;
+    y += 38;
 
     const auto row = [&](Skill skill, float bonus) {
         const std::string text = BonusText(skill, bonus);
@@ -194,15 +214,26 @@ void DrawPanel(const SkillTree& t, const SkillNode& selected)
     };
     DrawText(s.skillTotal, x, y, 18, GRAY);
     y += 28;
-    for (int i = 0; i < SKILL_COUNT; ++i) row((Skill)i, t.Bonus((Skill)i));
-    y += 20;
+    for (int i = 0; i < SKILL_COUNT; ++i) {
+        row((Skill)i, t.Bonus((Skill)i));
+        std::string mods;  // modyfikatory ścieżki w jednej linii
+        for (int m = 0; m < MOD_COUNT; ++m) {
+            const int tier = t.ModTier((Skill)i, m);
+            if (tier > 0) mods += (mods.empty() ? "" : ", ") + ModText(t, s.modShortFmt, (Skill)i, m, tier);
+        }
+        if (mods.empty()) continue;
+        DrawText(mods.c_str(), x + 12, y - 5, 16, COLORS[i]);
+        y += 18;
+    }
+    y += 12;
 
     DrawText(selected.IsHub() ? s.skillHub : s.skillSelected, x, y, 18, GRAY);
     y += 28;
     for (int i = 0; i < SKILL_COUNT; ++i) if (selected.IsHub() || selected.path == i) row((Skill)i, t.NodeBonus(selected, (Skill)i));
     y += 6;
     const State state = t.StateOf(selected);
-    icons::Draw(Describe(t, state), x, y, 18, state == State::Available ? menu::ACCENT : state == State::Taken ? COLORS[(int)Skill::Health] : ORANGE);
+    if (selected.IsHub() && t.PendingPath(selected.segment) >= 0) icons::Draw(s.modAvailable, x, y, 16, menu::ACCENT);
+    else icons::Draw(Describe(t, state), x, y, 18, state == State::Available ? menu::ACCENT : state == State::Taken ? COLORS[(int)Skill::Health] : ORANGE);
 
     const Rectangle b = CloseButton();
     y = (int)b.y - 24 * SKILL_HINT_LINES - 8;
@@ -244,8 +275,55 @@ void DrawAsk(int answer)
     menu::DrawCentered(s.skillsAskHint, (int)b.y + 184, 16, GRAY);
 }
 
-// answer < 0: samo drzewko, bez pytania
-void Draw(const SkillTree& t, const SkillNode& selected, float scroll, const std::function<void()>& drawScene, int answer)
+// Wybór modyfikatora nad drzewkiem: dwie karty jednej ścieżki. segment < 0 = okna nie ma
+struct ModChoice {
+    int segment = -1, path = 0, selected = 0;
+    bool IsOpen() const { return segment >= 0; }
+    // Pokazuje pierwszą ścieżkę segmentu, z której trzeba jeszcze wybrać, albo zamyka okno
+    void Open(const SkillTree& t, int s)
+    {
+        path = t.PendingPath(s);
+        segment = path >= 0 ? s : -1;
+        selected = 0;
+    }
+};
+
+constexpr float MOD_W = 760.0f, MOD_H = 300.0f;
+
+Rectangle ModBox() { return {((float)ui::Width() - MOD_W) * 0.5f, ((float)ui::Height() - MOD_H) * 0.5f, MOD_W, MOD_H}; }
+Rectangle ModCard(int i)
+{
+    const Rectangle b = ModBox();
+    const float width = (MOD_W - 60.0f) * 0.5f;
+    return {b.x + 20.0f + (float)i * (width + 20.0f), b.y + 74.0f, width, 176.0f};
+}
+
+void DrawModChoice(const SkillTree& t, const ModChoice& choice)
+{
+    const Strings& s = Tr();
+    const Rectangle b = ModBox();
+    const Skill skill = (Skill)choice.path;
+    const Color color = COLORS[choice.path];
+    DrawRectangle(0, 0, ui::Width(), ui::Height(), Fade(BLACK, 0.55f));
+    DrawRectangleRec(b, menu::BACKGROUND);
+    DrawRectangleLinesEx(b, 3.0f, color);
+    menu::DrawCentered(TextFormat(s.modTitleFmt, s.skillNames[choice.path]), (int)b.y + 24, 30, color);
+    for (int i = 0; i < MOD_COUNT; ++i) {
+        const Rectangle r = ModCard(i);
+        const float x = r.x + r.width * 0.5f;
+        const int tier = t.ModTier(skill, i);
+        DrawRectangleRec(r, i == choice.selected ? menu::SELECTED : menu::BUTTON);
+        DrawRectangleLinesEx(r, i == choice.selected ? 4.0f : 2.0f, i == choice.selected ? menu::ACCENT : Fade(WHITE, 0.25f));
+        DrawCenteredAt(s.modNames[choice.path][i], x, r.y + 32.0f, 22, WHITE);
+        DrawCenteredAt(ModText(t, s.modFmt, skill, i, std::min(tier + 1, MOD_TIERS)).c_str(), x, r.y + 82.0f, 34, color);
+        DrawCenteredAt(TextFormat(s.modTierFmt, std::min(tier + 1, MOD_TIERS)), x, r.y + 122.0f, 20, LIGHTGRAY);
+        if (tier > 0) DrawCenteredAt(TextFormat(s.modNowFmt, ModText(t, s.modFmt, skill, i, tier).c_str()), x, r.y + 150.0f, 18, GRAY);
+    }
+    menu::DrawCentered(s.modHint, (int)b.y + 266, 16, GRAY);
+}
+
+// answer < 0: bez pytania o zatwierdzenie
+void Draw(const SkillTree& t, const SkillNode& selected, float scroll, const std::function<void()>& drawScene, int answer, const ModChoice& choice)
 {
     BeginDrawing();
     ClearBackground(menu::BACKGROUND);
@@ -259,6 +337,7 @@ void Draw(const SkillTree& t, const SkillNode& selected, float scroll, const std
     DrawCircleV(start, START_R - 9.0f, menu::ACCENT);
     ForEachNode(t, [&](const SkillNode& n) { DrawNode(t, n, scroll, n == selected); });
     DrawPanel(t, selected);
+    if (choice.IsOpen()) DrawModChoice(t, choice);
     if (answer >= 0) DrawAsk(answer);
     ui::End();
     EndDrawing();
@@ -271,6 +350,7 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onAccept, const 
     const SkillTree accepted = tree;  // do cofnięcia
     bool changed = false;             // wykupiono coś, co nie jest jeszcze zatwierdzone
     int answer = -1;                  // zaznaczona odpowiedź na pytanie, -1 = pytania nie ma
+    ModChoice choice;
     SkillNode selected = FirstChoice(tree);
     int column = selected.IsHub() ? 0 : selected.path;
     float target = ScrollTo(tree, selected), scroll = target;
@@ -282,7 +362,7 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onAccept, const 
         if (!platform::NextFrame()) return false;
         const float dt = std::fmin(GetFrameTime(), 0.1f);
         music::Update(dt);
-        Draw(tree, selected, scroll, drawScene, answer);
+        Draw(tree, selected, scroll, drawScene, answer, choice);
         scroll += (target - scroll) * (1.0f - std::exp(-12.0f * dt));
         if (inputDelay > 0.0f) { inputDelay -= dt; continue; }
 
@@ -301,6 +381,18 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onAccept, const 
                 target = ScrollTo(tree, selected);
             } else if (menu::ReadKeys().back) {  // z powrotem do drzewka, wybór zostaje
                 answer = -1;
+                audio::Play("menu_wybor");
+            }
+            continue;
+        }
+
+        if (choice.IsOpen()) {
+            const Rectangle cards[MOD_COUNT] = {ModCard(0), ModCard(1)};
+            if (menu::UpdateSelection(choice.selected, cards, MOD_COUNT)) {
+                changed = tree.ChooseMod(choice.segment, choice.path, choice.selected) || changed;
+                choice.Open(tree, choice.segment);  // następna pełna ścieżka tego węzła
+            } else if (menu::ReadKeys().back) {     // wybór czeka w węźle
+                choice = {};
                 audio::Play("menu_wybor");
             }
             continue;
@@ -329,6 +421,11 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onAccept, const 
         bool sound = !(selected == before);
         if (take && tree.Take(selected)) {
             changed = true;
+            choice.Open(tree, selected.segment);  // kupiony węzeł albo ścieżka zapełniona już po nim
+            audio::Play("menu_ok");
+            sound = false;
+        } else if (take && selected.IsHub() && tree.PendingPath(selected.segment) >= 0) {
+            choice.Open(tree, selected.segment);
             audio::Play("menu_ok");
             sound = false;
         } else if (keys.confirm && tree.Points() <= 0) {

@@ -59,6 +59,8 @@ struct Strings {
     const char* healing;           // nad paskiem zastrzyku
     const char* medkitKey;         // przy liczniku apteczek
     const char* dummyLabelFmt;     // %d
+    const char* portalBoss;        // nad portalem, za nim odległość
+    const char* portalBack;
 
     // Ustawienia
     const char* logMarked;         // F2: znacznik w rejestrze walki
@@ -74,7 +76,7 @@ struct Strings {
     const char* chooseHero;
     const char* heroNames[2];      // kolejność jak w HeroRoster
     const char* heroPlaceholder;   // brak pliku modelu
-    const char* lookNames[2][12];   // [postać][wygląd], kolejność jak w HeroRoster
+    const char* lookNames[2][14];   // [postać][wygląd], kolejność jak w HeroRoster
     const char* heroHint;          // sterowanie na tym ekranie
 
     // Menu wyboru mapy
@@ -120,6 +122,17 @@ struct Strings {
     const char* skillsAskHint;
     const char* skillGainedFmt;    // %d
     const char* skillsToastFmt;    // %d
+
+    // Modyfikatory z węzłów, [Skill][który]
+    const char* modTitleFmt;       // %s: ścieżka
+    const char* modNames[4][2];
+    const char* modFmt[4][2];      // %g
+    const char* modShortFmt[4][2]; // %g, panel z boku
+    const char* modTierFmt;        // %d
+    const char* modNowFmt;         // %s: obecna wartość
+    const char* modHint;
+    const char* modAvailable;
+    const char* stunned;
 };
 
 const Strings& Tr();

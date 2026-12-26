@@ -10,6 +10,7 @@ namespace music {
 bool Load(const std::string& iniPath);
 void Shutdown();  // przed audio::Shutdown
 
+bool Has(const std::string& list);  // lista jest w muzyka.ini i ma choć jeden utwór
 void Play(const std::string& list);  // przejście do utworów z tej listy (ta sama lista: gra dalej)
 void Update(float dt);               // co klatkę: dosyła dane do karty i zmienia utwory
 

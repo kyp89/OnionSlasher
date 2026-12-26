@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Audio.hpp"
+#include "Boss.hpp"
 #include "Bottles.hpp"
 #include "ButtonIcons.hpp"
 #include "CharacterMenu.hpp"
@@ -26,6 +27,7 @@
 #include "Music.hpp"
 #include "Platform.hpp"
 #include "Player.hpp"
+#include "Portal.hpp"
 #include "SeeThrough.hpp"
 #include "Settings.hpp"
 #include "SettingsMenu.hpp"
@@ -99,6 +101,8 @@ Strike ResolveStrike(Player& attacker, Player& defender, int& lastSwing, float b
         case Player::HitResult::Killed:      fx.Add(head, Tr().defeated, MAROON, 40); break;
         default: break;
     }
+    const bool hurt = st.result == Player::HitResult::Damaged || st.result == Player::HitResult::Pierced || st.result == Player::HitResult::GuardBroken;
+    if (hurt && attacker.TryStun(defender)) fx.Add(Vector3Add(head, {0.0f, 0.35f, 0.0f}), Tr().stunned, GOLD, 32);
     return st;
 }
 
@@ -196,6 +200,47 @@ void DrawHpBar(int x, int y, int w, int h, float frac, const char* label)
     DrawText(label, x, y - 20, 16, RAYWHITE);
 }
 
+// Pasek bossa u góry ekranu: nazwa, życie, a pod nim cieńsze stamina i skupienie
+void DrawBossBar(const Dummy& boss)
+{
+    const Player& body = boss.Body();
+    const int w = std::min(620, ui::Width() - 80), x = (ui::Width() - w) / 2, y = 54;
+    const char* name = boss.Boss()->Name();
+    const int tx = (ui::Width() - MeasureText(name, 28)) / 2;
+    DrawText(name, tx + 2, y - 32, 28, Fade(BLACK, 0.8f));
+    DrawText(name, tx, y - 34, 28, RAYWHITE);
+    DrawRectangle(x - 3, y - 3, w + 6, 34, Fade(BLACK, 0.65f));
+    DrawRectangle(x, y, (int)((float)w * std::fmax(0.0f, body.Hp() / body.maxHp)), 16, Color{200, 35, 45, 255});
+    DrawRectangle(x, y + 19, (int)((float)w * std::fmax(0.0f, body.Stamina() / body.maxStamina)), 4, body.IsExhausted() ? MAROON : Color{240, 200, 40, 255});
+    DrawRectangle(x, y + 25, (int)((float)w * boss.Focus() / boss.maxFocus), 4, Color{60, 190, 255, 255});
+}
+
+// Napis nad portalem, a gdy portal jest poza ekranem, strzałka przy brzegu w jego stronę
+void DrawPortalMarker(const Camera3D& cam, Vector3 center, float distance, bool back)
+{
+    const char* label = TextFormat("%s  %.0f m", back ? Tr().portalBack : Tr().portalBoss, distance);
+    const Vector3 look = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    const Vector3 top = {center.x, center.y + 1.9f, center.z};
+    const bool ahead = Vector3DotProduct(Vector3Subtract(top, cam.position), look) > 0.3f;
+    const Vector2 s = ui::WorldToScreen(top, cam);
+    const float margin = 60.0f;
+    Vector2 at = s;
+    const bool visible = ahead && s.x > margin && s.x < (float)ui::Width() - margin && s.y < (float)ui::Height() - margin;
+    if (visible) at.y = std::fmax(at.y, 120.0f);
+    else {  // w bok, w który trzeba się obrócić
+        const Vector3 to = Vector3Subtract(center, cam.position);
+        const bool right = to.x * -look.z + to.z * look.x > 0.0f;
+        at = {right ? (float)ui::Width() - margin : margin, (float)ui::Height() * 0.45f};
+        const float d = right ? 1.0f : -1.0f, x = at.x + d * 24.0f;
+        const Vector2 a = {x, at.y + 24}, b = {x + d * 18.0f, at.y + 38}, c = {x, at.y + 52};
+        if (right) DrawTriangle(a, c, b, ACCENT_COLOR); else DrawTriangle(a, b, c, ACCENT_COLOR);
+    }
+    const int w = MeasureText(label, 22);
+    const int x = std::clamp((int)at.x - w / 2, 12, std::max(12, ui::Width() - w - 12));
+    DrawText(label, x + 2, (int)at.y + 2, 22, Fade(BLACK, 0.8f));
+    DrawText(label, x, (int)at.y, 22, Color{225, 180, 255, 255});
+}
+
 // Ładowanie modeli trwa chwilę
 void DrawLoadingScreen()
 {
@@ -214,8 +259,10 @@ struct Game {
     WeaponWheel wheel;
     World world;
     GameMap map;
+    GameMap arena;            // arena bossów tej mapy (jej podfolder "arena"), pusta = mapa jej nie ma
     EnemyPool pool;           // przeciwnicy z AI
     Bottles bottles;          // rzucane przez przeciwników
+    Bottles bricks;           // rzucane przez bossa
     Medkits medkits;          // z pokonanych przeciwników
     bool arenaLoaded = false; // world i pool: dopiero po pierwszym wyborze mapy
     bool testInfo = false;    // F1: sterowanie, stan postaci, skupienie, FPS, podpisy przeciwników
@@ -224,14 +271,24 @@ struct Game {
     std::string weaponsPath, physicsPath, soundsPath, musicPath, iconsPath, mapsIni, mapsDir;
 };
 
+// Niebo i mgła mapy, na której jest teraz gracz
+void UseAir(Game& g, const GameMap& map)
+{
+    const GameMap::Air& air = map.Weather();
+    g.toon.SetFog(air.sky, air.fogStart, air.fogEnd);
+}
+
 // Wczytuje mapę od nowa z pliku. "" = zielona arena (World). Przy błędzie zostaje poprzednia mapa
 void LoadMap(Game& g, const std::string& name)
 {
     if (name.empty()) g.map.Unload();
     else if (!g.map.Load(g.mapsDir + name, g.toon.Get())) return;
     g.mapName = name;
-    const GameMap::Air& air = g.map.Weather();
-    g.toon.SetFog(air.sky, air.fogStart, air.fogEnd);
+    // Arena wczytuje się razem z mapą, żeby przejście przez portal nie zatrzymywało gry
+    const std::string arena = g.mapsDir + name + "/arena";
+    if (name.empty() || !FileExists((arena + "/uklad.mapa").c_str()) || !g.arena.Load(arena, g.toon.Get())) g.arena.Unload();
+    g.pool.SetBossMap(g.arena.IsLoaded() ? name : "");
+    UseAir(g, g.map);
 }
 
 void LoadArena(Game& g)
@@ -261,6 +318,17 @@ void LoadArena(Game& g)
         const Weapon* w = g.weapons.Find(id);
         if (w && w->id == id) g.pool.AddWeapon(FindAsset(glb), w);
     }
+
+    // Bossowie map: lista w assets/bossowie.ini, arena w folderze mapy
+    std::vector<BossDef> bosses = LoadBosses(FindEditable("assets/bossowie.ini"));
+    for (BossDef& b : bosses) b.model = FindAsset(("assets/" + b.model).c_str());
+    g.pool.LoadBosses(bosses, g.weapons, g.toon.Get());
+    Bottles::Kind brick;
+    brick.scale = 1.25f;
+    brick.shards = {165, 72, 48, 255};
+    brick.smashSound = "cegla_rozbicie";
+    brick.boss = true;
+    if (!g.bricks.Load(FindAsset("assets/cegla.glb"), g.toon.Get(), brick)) TraceLog(LOG_WARNING, "Brak modelu cegly");
     g.arenaLoaded = true;
 }
 
@@ -272,12 +340,18 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     WeaponList& weapons = g.weapons;
     WeaponWheel& wheel = g.wheel;
     World& world = g.world;
-    GameMap& map = g.map;
     EnemyPool& pool = g.pool;
     Bottles& bottles = g.bottles;
     bottles.Clear();
     Medkits& medkits = g.medkits;
     medkits.Clear();
+    Bottles& bricks = g.bricks;
+    bricks.Clear();
+    Portal portal;
+    GameMap* here = &g.map;  // gdzie jest gracz: na mapie albo na arenie bossa
+    pool.SetMap(here);
+    UseAir(g, *here);
+    float portalFlash = 0.0f;      // s, fioletowy błysk po przejściu
     bool& testInfo = g.testInfo;
 
     // Ustawienia z pliku (F5 w grze = wczytaj ponownie)
@@ -289,7 +363,11 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     SkillTree::Base base = SkillTree::Base::Of(player);  // statystyki bez umiejętności
     auto loadSettings = [&] {  // te same wartości dla każdego przeciwnika
         base.Restore(player);
-        for (auto& d : pool.All()) settings.LoadAndApply(settingsPath, player, *d, game);
+        for (Dummy* d : pool.Everyone()) {
+            d->SetBossStats(false, game.boss);  // mnożniki bossa liczą się od świeżo wczytanych wartości
+            settings.LoadAndApply(settingsPath, player, *d, game);
+        }
+        pool.SetBossRules(game.boss);
         pool.SetRules(game.fightsPerExtra, game.maxEnemies);
         pool.SetRanged(game.ranged);
         pool.SetPress(game.press);
@@ -300,7 +378,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     };
     loadSettings();
     const Weapon* const startWeapon = weapons.Find("miecz");
-    player.Respawn(map.Start().pos, map.Start().yaw);  // pełna amunicja
+    player.Respawn(here->Start().pos, here->Start().yaw);  // pełna amunicja
     player.SetWeapon(startWeapon);
     player.SetMeleeTwoHanded(false);
     player.SetMedkits(0);
@@ -319,7 +397,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     float aimAssist = 0.0f;                // s: początek celowania, kamera obraca się do przeciwnika
     int assistTarget = -1;
     float healWait = 0.0f;                 // s, przez które użycie apteczki czeka na koniec ciosu albo uniku
-    int ammoFight = pool.Fight();          // runda, na którą gracz ma amunicję
+    int ammoFight = pool.Round();          // runda, na którą gracz ma amunicję
     bool ammoRefilled = false;             // uzupełniona już po ostatnim pokonanym
     int skillRounds = 0;                   // rundy, za które gracz dostał już punkty umiejętności
     float skillsWait = -1.0f;              // s do okna umiejętności po rundzie, < 0 = nie czeka
@@ -329,7 +407,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     FloatingTexts fx;
     // Ostatni rozliczony zamach, osobno dla każdego przeciwnika (jeden cios gracza może trafić kilku)
     struct Swings { int player = -1; int enemy = -1; const Player* body = nullptr; };
-    std::vector<Swings> swings(pool.All().size());
+    std::vector<Swings> swings(pool.Everyone().size());
     int target = -1;  // cel locka (numer w puli)
 
     ThirdPersonCamera camera;
@@ -343,14 +421,58 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
     float menuToast = 6.0f;   // podpowiedź na początku gry
     music::Play("walka");
 
+    const auto voiceOf = [](const Dummy& d) { return d.Boss() ? "boss" : "przeciwnik"; };
+
+    // Na bossa gracz idzie zawsze z pełnym zapasem apteczek
+    const auto fullMedkits = [&] { player.SetMedkits(std::max(player.MedkitCount(), (int)std::lround(game.medkitMax))); };
+
+    // Przejście przez portal: na arenę bossa albo z powrotem na mapę
+    const auto travel = [&](bool toArena) {
+        portal.Close();
+        here = toArena ? &g.arena : &g.map;
+        UseAir(g, *here);
+        player.Place(here->Start().pos, here->Start().yaw);
+        camera.Init(player.Position(), player.Yaw());
+        bottles.Clear();
+        bricks.Clear();
+        medkits.Clear();
+        target = -1;
+        if (toArena) {
+            pool.EnterArena(here, player.Position());
+            fullMedkits();
+        } else pool.LeaveArena(here, player.Position());
+        for (Swings& sw : swings) sw = Swings{};
+        portalFlash = 0.8f;
+        audio::Play("portal_przejscie");
+        music::Play(toArena && music::Has("boss") ? "boss" : "walka");
+    };
+    // Portal staje w najbliższym wolnym miejscu, które gracz ma mniej więcej przed sobą
+    const auto openPortal = [&] {
+        std::vector<GameMap::Spot> spots = here->EnemySpots();
+        spots.push_back(here->Start());
+        const Vector3 me = player.Position(), look = camera.Forward();
+        Vector3 best = here->PushOut({me.x + 7.0f * std::sin(camera.yaw), 0.0f, me.z + 7.0f * std::cos(camera.yaw)});
+        float bestCost = 1e9f;
+        for (const GameMap::Spot& s : spots) {
+            const Vector3 to = Vector3Subtract(s.pos, me);
+            const float dist = std::hypot(to.x, to.z);
+            if (dist < 4.0f) continue;
+            const float ahead = (to.x * look.x + to.z * look.z) / dist;
+            const float cost = dist + (1.0f - ahead) * 5.0f;
+            if (cost < bestCost) { bestCost = cost; best = s.pos; }
+        }
+        portal.Open(best, std::atan2(me.x - best.x, me.z - best.z));
+        audio::PlayAt("portal_otwarcie", best);
+    };
+
     // Świat 3D, w rozdzielczości wybranej w ustawieniach. Rysuje go też menu ustawień jako tło.
     auto drawWorld = [&] {
         display::BeginWorld();
-        ClearBackground(map.Weather().sky);
+        ClearBackground(here->Weather().sky);
         BeginMode3D(camera.Get());
-        if (map.IsLoaded()) {
-            if (map.HasGrass()) world.DrawGround(-0.05f);
-            map.Draw(camera.Get(), (float)GetRenderWidth() / (float)GetRenderHeight());
+        if (here->IsLoaded()) {
+            if (here->HasGrass()) world.DrawGround(-0.05f);
+            here->Draw(camera.Get(), (float)GetRenderWidth() / (float)GetRenderHeight());
         } else {
             world.Draw();
         }
@@ -358,10 +480,12 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         player.Draw();
         shooting.Draw();
         bottles.Draw(pool);
+        bricks.Draw(pool);
         medkits.Draw(player);
         // na końcu, żeby postacie były widoczne przez obiekty, które zasłaniają gracza
-        if (map.IsLoaded()) map.DrawSeeThrough(camera.Get());
+        if (here->IsLoaded()) here->DrawSeeThrough(camera.Get());
         else world.DrawSeeThrough(camera.Get());
+        portal.Draw();
         EndMode3D();
         display::EndWorld();
     };
@@ -447,13 +571,18 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             LoadMap(g, iniChanged ? ini : g.mapName);
             g.iniMap = ini;
             if (iniChanged) SaveMapChoice(g.mapName, ini);
-            if (g.mapName != before) {  // inna mapa: gracz na jej start, przeciwnicy obok
-                player.Respawn(map.Start().pos, map.Start().yaw);
+            if (g.mapName != before || (pool.InArena() && !g.arena.IsLoaded())) {  // inna mapa: gracz na jej start, przeciwnicy obok
+                here = &g.map;
+                pool.SetMap(here);
+                portal.Close();
+                bricks.Clear();
+                player.Respawn(here->Start().pos, here->Start().yaw);
                 camera.Init(player.Position(), player.Yaw());
                 pool.Restart(player.Position());
                 bottles.Clear();
                 medkits.Clear();
             }
+            UseAir(g, *here);
             loadSettings();
             player.OnSettingsChanged(false);
             pool.OnSettingsChanged(false);
@@ -504,6 +633,9 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         }
         if (healWait > 0.0f) healWait = player.StartHeal() ? 0.0f : healWait - dt;
 
+        // Pod F1 klawisz B od razu otwiera portal, żeby nie trzeba było wygrywać czterech walk
+        if (testInfo && IsKeyPressed(KEY_B)) pool.SummonPortal();
+
         // Lock (trzymany L2 / Q / środkowy przycisk): tylko na żywego przeciwnika w zasięgu.
         // Przy kilku: ten najbliżej środka ekranu; po jego pokonaniu lock przechodzi na następnego
         // Z bronią palną ten sam przycisk celuje: kamera nad ramieniem, celownik na środku ekranu
@@ -513,14 +645,14 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             if (assistTarget >= 0) {
                 const Vector3 to = Vector3Subtract(pool[assistTarget].Body().Position(), player.Position());
                 if (std::fabs(std::remainder(std::atan2(to.x, to.z) - camera.yaw, 2.0f * PI)) > game.aimSnap * DEG2RAD ||
-                    map.ShotClear(Shooting::Chest(player), Shooting::Chest(pool[assistTarget].Body())) < 1.0f) assistTarget = -1;
+                    here->ShotClear(Shooting::Chest(player), Shooting::Chest(pool[assistTarget].Body())) < 1.0f) assistTarget = -1;
             }
             aimAssist = 0.3f;
         }
         camera.SetAim(aiming);
         if (aiming) {
             const Vector3 head = Vector3Add(player.Position(), {0.0f, camera.targetHeight, 0.0f});
-            camera.shoulderRoom = map.CameraClear(head, Vector3Add(head, Vector3Scale(camera.Right(), camera.aimShoulder)), false);
+            camera.shoulderRoom = here->CameraClear(head, Vector3Add(head, Vector3Scale(camera.Right(), camera.aimShoulder)), false);
             if (aimAssist > 0.0f) {
                 aimAssist -= realDt;
                 const Vector3 ahead = Vector3Add(head, Vector3Add(Vector3Scale(camera.Forward(), 10.0f), Vector3Scale(camera.Right(), camera.aimShoulder)));
@@ -548,40 +680,49 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         player.SetBlockHint(pool.ThreatSide());
 
         Shooting::Aim aim;
-        if (player.HasGun()) aim = Shooting::FindAim(player, pool, map, camera, aiming, game.hipCone);
+        if (player.HasGun()) aim = Shooting::FindAim(player, pool, *here, camera, aiming, game.hipCone);
         player.SetAim(aiming, aim.point);
 
         const Vector3 before = player.Position();
         player.Update(in, camera, dt);
-        player.SetGroundPosition(map.Move(before, player.Position()));
+        player.SetGroundPosition(here->Move(before, player.Position()));
         pool.Update(player, dt);
         pool.ResolveCollisions(player, game.personalSpace);
-        player.SetGroundPosition(map.PushOut(player.Position()));
+        player.SetGroundPosition(here->PushOut(player.Position()));
+
+        // Portal co kilka walk: czeka, aż gracz sam w niego wejdzie
+        if (pool.OpenGate() != EnemyPool::Gate::None && !portal.IsOpen()) openPortal();
+        if (portal.Update(player.Position(), dt) && player.IsAlive()) {
+            travel(pool.OpenGate() == EnemyPool::Gate::ToArena);
+            continue;
+        }
+        portalFlash = std::fmax(0.0f, portalFlash - realDt);
 
         audio::SetListener(player.Position(), camera.Right());
         sounds::Character(player, heroVoice);
-        for (int i = 0; i < pool.Count(); ++i) sounds::Character(pool[i].Body(), "przeciwnik");
+        for (int i = 0; i < pool.Count(); ++i) sounds::Character(pool[i].Body(), voiceOf(pool[i]));
 
         // Pokonany przeciwnik nic nie daje od razu, ale może upuścić apteczkę
         auto reward = [&](const Player& body) {
             ++wins;
-            medkits.TryDrop(body.Position(), map, game.medkitChance);
+            medkits.TryDrop(body.Position(), *here, game.medkitChance + player.perks.medkitChance);
         };
 
         // Koniec rundy (cała pula pokonana): amunicja do pełna, a nowa pula zaczyna z pełną
         bool roundOver = pool.Count() > 0;
         for (int i = 0; i < pool.Count(); ++i) if (pool[i].Body().IsAlive()) roundOver = false;
-        if (pool.Fight() != ammoFight || (roundOver && !ammoRefilled)) {
+        if (pool.Round() != ammoFight || (roundOver && !ammoRefilled)) {
             const bool used = player.AmmoUsed();
             player.RefillAmmo();
             if (used) fx.Add(Vector3Add(player.Position(), {0.0f, 1.7f, 0.0f}), Tr().ammoRefilled, ACCENT_COLOR, 24);
         }
-        ammoFight = pool.Fight();
+        ammoFight = pool.Round();
         ammoRefilled = roundOver;
         // Każda runda odnawia życie i daje punkty umiejętności, raz (także gdy następna pula zdążyła się już pojawić)
-        const int roundsWon = pool.Fight() - (roundOver ? 0 : 1);
+        const int roundsWon = pool.Round() - (roundOver ? 0 : 1);
         if (roundsWon > skillRounds) {
-            const int points = (roundsWon - skillRounds) * (int)std::lround(game.skills.pointsPerRound);
+            // boss nie daje punktów umiejętności (nagroda za niego będzie osobna)
+            const int points = pool.InArena() ? 0 : (roundsWon - skillRounds) * (int)std::lround(game.skills.pointsPerRound);
             skillRounds = roundsWon;
             if (player.IsAlive() && player.Hp() < player.maxHp && game.roundHeal > 0.0f) {
                 player.Heal(player.maxHp * game.roundHeal);
@@ -599,11 +740,11 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         // Strzał gracza
         shooting.Update(dt);
         if (player.ShotThisFrame()) {
-            const Shooting::Shot shot = shooting.Fire(player, pool, map, aim);
+            const Shooting::Shot shot = shooting.Fire(player, pool, *here, aim);
             if (shot.enemy >= 0) {
                 const Player& body = pool[shot.enemy].Body();
                 const Vector3 head = Vector3Add(body.Position(), {0.0f, 2.1f, 0.0f});
-                sounds::Strike(player, body, "przeciwnik", false, shot.result);
+                sounds::Strike(player, body, voiceOf(pool[shot.enemy]), false, shot.result);
                 if (shot.dodged) fx.Add(head, Tr().dodged, SKYBLUE);
                 else if (shot.result == Player::HitResult::Killed) fx.Add(head, Tr().defeated, MAROON, 40);
                 else if (shot.result == Player::HitResult::Damaged) fx.Add(head, Tr().hit, RED);
@@ -629,7 +770,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
 
             // Gracz -> manekin: niskie skupienie manekina = szansa na przełamanie jego bloku
             // Manekin -> gracz: udany blok / unik gracza obniża skupienie manekina
-            const Strike ps = ResolveStrike(player, dummy.Body(), sw.player, dummy.BlockBreakChance(), fx, "przeciwnik");
+            const Strike ps = ResolveStrike(player, dummy.Body(), sw.player, dummy.BlockBreakChance(), fx, voiceOf(dummy));
             const Strike ds = ResolveStrike(dummy.Body(), player, sw.enemy, 0.0f, fx, heroVoice);
             if (ds.result == Player::HitResult::Parried) FocusText(fx, dummy, dummy.OnPlayerParried());
             else if (ds.dodged || ds.result == Player::HitResult::Blocked) FocusText(fx, dummy, dummy.OnPlayerDefended());
@@ -653,10 +794,15 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             pool.OnShoveLanded(i);
         }
 
-        // Butelki przeciwników
+        // Butelki przeciwników i cegły bossa
         for (int i = 0; i < pool.Count(); ++i)
-            if (pool[i].Body().ThrewThisFrame()) bottles.Throw(pool[i], player, pool.Ranged());
-        for (const Bottles::Event& e : bottles.Update(player, map, dt)) {
+            if (pool[i].Body().ThrewThisFrame()) {
+                if (pool[i].Boss()) bricks.Throw(pool[i], player, pool[i].Brain().Throwing());
+                else bottles.Throw(pool[i], player, pool.Ranged());
+            }
+        std::vector<Bottles::Event> thrown = bottles.Update(player, *here, dt);
+        for (const Bottles::Event& e : bricks.Update(player, *here, dt)) thrown.push_back(e);
+        for (const Bottles::Event& e : thrown) {
             const Vector3 head = Vector3Add(player.Position(), {0.0f, 2.1f, 0.0f});
             sounds::BottleHit(player, heroVoice, e.result);
             using R = Player::HitResult;
@@ -679,21 +825,27 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
                    picked ? GREEN : RAYWHITE, picked ? 28 : 22);
         }
         if (player.HealedThisFrame()) {
-            player.Heal(player.maxHp * game.medkitHeal);
-            fx.Add(Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f}), TextFormat(Tr().medkitFmt, (int)std::lround(game.medkitHeal * 100.0f)), GREEN, 32);
+            const float heal = player.maxHp * game.medkitHeal + player.perks.medkitHeal;
+            player.Heal(heal);
+            fx.Add(Vector3Add(player.Position(), {0.0f, 2.4f, 0.0f}), TextFormat(Tr().medkitFmt, (int)std::lround(heal * Player::HP_SHOWN)), GREEN, 32);
             audio::PlayAt("apteczka_wyleczony", player.Position());
         }
 
         combatLog.Frame(player, in, input.ActiveGamepad(), wheel.IsOpen(), pool.Fight(), realDt);
 
         // Gracz pokonany -> odrodzenie
-        if (!player.IsAlive() && player.DeathTime() > game.playerRespawnDelay) player.Respawn(map.Start().pos, camera.yaw);
+        if (!player.IsAlive() && player.DeathTime() > game.playerRespawnDelay) {
+            player.Respawn(here->Start().pos, camera.yaw);
+            pool.OnPlayerRespawned();
+            if (pool.InArena()) fullMedkits();
+            bricks.Clear();
+        }
 
         fx.Update(realDt);
         camera.Update(player.Position(), in.look, in.zoom, realDt);
-        camera.PullIn(map.CameraClear(camera.Get().target, camera.Get().position, game.hiddenOpacity < 1.0f), realDt);
+        camera.PullIn(here->CameraClear(camera.Get().target, camera.Get().position, game.hiddenOpacity < 1.0f), realDt);
         const seethrough::Sight sight = seethrough::LinesTo(camera.Get(), player.Position());
-        if (map.IsLoaded()) map.UpdateSeeThrough(sight, game.hiddenOpacity, realDt);
+        if (here->IsLoaded()) here->UpdateSeeThrough(sight, game.hiddenOpacity, realDt);
         else world.UpdateSeeThrough(sight, game.hiddenOpacity, realDt);
         toon.SetView(camera.Get().position);
 
@@ -703,6 +855,8 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
         ui::Begin();
         pool.DrawLabels(camera.Get(), testInfo);
         if (target >= 0) DrawLockMarker(camera.Get(), pool[target].Body().Position());
+        if (portal.IsOpen()) DrawPortalMarker(camera.Get(), portal.Center(), Vector3Distance(player.Position(), portal.Position()), pool.InArena());
+        for (int i = 0; i < pool.Count(); ++i) if (pool[i].Boss() && pool[i].Body().IsAlive()) DrawBossBar(pool[i]);
         fx.Draw(camera.Get());
         if (player.HasGun() && player.IsAlive() && !wheel.IsOpen()) {
             // Bez celowania celownik pokazuje, gdzie patrzy lufa: przed siebie albo na przeciwniku, którego wybrała gra
@@ -777,6 +931,7 @@ MenuResult Play(Game& g, Player& player, const char* heroVoice)
             const char* msg = msgStr.c_str();
             DrawText(msg, ui::Width() / 2 - MeasureText(msg, 20) / 2, 20, 20, Fade(WHITE, std::fmin(1.0f, settingsMsgTime)));
         }
+        if (portalFlash > 0.0f) DrawRectangle(0, 0, ui::Width(), ui::Height(), Fade(Color{190, 120, 255, 255}, std::fmin(1.0f, portalFlash / 0.6f)));
         if (parryFlash > 0.0f) DrawRectangle(0, 0, ui::Width(), ui::Height(), Fade(WHITE, parryFlash / 0.15f * 0.35f));
         ui::End();
         EndDrawing();
@@ -842,18 +997,19 @@ int main()
 
     // Gracz: bohater (cebula w opasce i okularach) albo bohaterka, oboje startują z mieczem.
     // Bez pliku bohaterki jej miejsce zajmuje poprzednia cebula (cebula.glb).
-    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca, dwa górnicze (galowy i roboczy), strój Czarnych Górali, mundur harcerski ZHR, strażak OSP współczesny i z czasów Stara 25, dwa stroje galowe (garnitur i bez marynarki, suknia czarna i czerwona).
+    // Kolejne pliki to wyglądy do wyboru na tym samym ekranie: świąteczny (u bohaterki dwa: długa i krótka sukienka), strój budowlańca, dwa górnicze (galowy i roboczy), strój Czarnych Górali, mundur harcerski ZHR, strażak OSP współczesny i z czasów Stara 25, dwa stroje galowe (garnitur i bez marynarki, suknia czarna i czerwona, u bohaterki także krótsze).
     HeroRoster heroes;
     const HeroRoster::Files heroFiles = {{
         {FindAsset("assets/cebula_gracz.glb"), FindAsset("assets/cebula_gracz_swieta.glb"),
          FindAsset("assets/cebula_gracz_budowlaniec.glb"), FindAsset("assets/cebula_gracz_gornik_galowy.glb"),
          FindAsset("assets/cebula_gracz_gornik.glb"), FindAsset("assets/cebula_gracz_goral.glb"),
-         FindAsset("assets/cebula_gracz_harcerz.glb"), FindAsset("assets/cebula_gracz_strazak.glb"), FindAsset("assets/cebula_gracz_strazak_prl.glb"), FindAsset("assets/cebula_gracz_garnitur.glb"), FindAsset("assets/cebula_gracz_bez_marynarki.glb"), ""},
+         FindAsset("assets/cebula_gracz_harcerz.glb"), FindAsset("assets/cebula_gracz_strazak.glb"), FindAsset("assets/cebula_gracz_strazak_prl.glb"), FindAsset("assets/cebula_gracz_garnitur.glb"), FindAsset("assets/cebula_gracz_bez_marynarki.glb"), "", "", ""},
         {FindAsset("assets/cebula_bohaterka.glb"), FindAsset("assets/cebula_bohaterka_swieta.glb"),
          FindAsset("assets/cebula_bohaterka_swieta_krotka.glb"), FindAsset("assets/cebula_bohaterka_budowlaniec.glb"),
          FindAsset("assets/cebula_bohaterka_gornik_galowy.glb"), FindAsset("assets/cebula_bohaterka_gornik.glb"),
          FindAsset("assets/cebula_bohaterka_goralka.glb"), FindAsset("assets/cebula_bohaterka_harcerka.glb"),
-         FindAsset("assets/cebula_bohaterka_strazaczka.glb"), FindAsset("assets/cebula_bohaterka_strazaczka_prl.glb"), FindAsset("assets/cebula_bohaterka_suknia_czarna.glb"), FindAsset("assets/cebula_bohaterka_suknia_czerwona.glb")},
+         FindAsset("assets/cebula_bohaterka_strazaczka.glb"), FindAsset("assets/cebula_bohaterka_strazaczka_prl.glb"), FindAsset("assets/cebula_bohaterka_suknia_czarna.glb"), FindAsset("assets/cebula_bohaterka_suknia_czerwona.glb"),
+         FindAsset("assets/cebula_bohaterka_suknia_czarna_krotka.glb"), FindAsset("assets/cebula_bohaterka_suknia_czerwona_krotka.glb")},
     }};
     if (!heroes.Load(heroFiles,
                      FindAsset("assets/cebula.glb"), g.weapons.Find("miecz"), g.toon.Get()))
@@ -890,8 +1046,10 @@ int main()
     if (g.arenaLoaded) {
         g.pool.Unload();
         g.bottles.Unload();
+        g.bricks.Unload();
         g.medkits.Unload();
         g.map.Unload();
+        g.arena.Unload();
         g.world.Unload();
     }
     maps.Unload();

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "AnimPose.hpp"
+#include "BossRules.hpp"
 #include "GripRules.hpp"
 #include "GunRules.hpp"
 #include "PressRules.hpp"
@@ -36,6 +37,8 @@ class ThirdPersonCamera;
 //    ApplyTwoHandPose (bez animacji), a o liczbach decydują bronie.ini i GripRules.hpp
 //  - ataki dystansowe przeciwników: atak z doskoku i rzut butelką (StartLeap, StartThrow). Pozy też liczy
 //    gra, więc działają u każdej postaci i z każdą bronią
+//  - ataki bossów: szybka seria rzutów, cios z góry o wybranym tempie i bączek (StartThrow z again, StartChop, StartSpin),
+//    o ich kolejności decyduje Boss.cpp
 //  - przeciwnik, na którego gracz za długo napiera, odpycha go ręką (StartShove, liczby w PressRules.hpp)
 //  - apteczka z zapasu: zastrzyk lewą ręką w udo (StartHeal), pozę też liczy gra. Leczy dopiero na końcu, a
 //    obrona, atak, skok i trafienie przerywają go bez straty apteczki
@@ -104,6 +107,7 @@ public:
     float lungeCost    = 18.0f;  // wypad (dolicza się do kosztu uniku)
     float guardBreakStun = 0.9f; // s ogłuszenia po przełamaniu bloku
     float kickStun     = 0.3f;   // s ogłuszenia po kopnięciu (tyle trwa odsuwanie)
+    float bulletHealth = 0.0f;   // > 0: strzał zabiera taką część pełnego życia bez względu na broń i nie ogłusza (boss)
     float hitStun      = 0.25f;  // s ogłuszenia po zwykłym trafieniu (0 = brak)
     float attackBufferTime = 0.35f;  // atak wciśnięty w trakcie ogłuszenia wykona się zaraz po nim
     float blockRaiseTime = 0.06f;    // s na podniesienie bloku
@@ -125,6 +129,18 @@ public:
     float dazeSway     = 9.0f;   // stopnie, o tyle kiwa się tułów
     float parryLockout = 0.4f;   // s po puszczeniu bloku, zanim kolejne wciśnięcie znowu da paradę
 
+    // Premie z modyfikatorów drzewka (SkillTree::Apply), bez nich nic nie zmieniają
+    struct Perks {
+        float stunChance = 0.0f;    // % na ogłuszenie trafionego, tylko biała broń
+        float stunTime = 1.0f;      // s
+        float oneHandCost = 1.0f;   // mnożnik staminy na ciosy białą bronią w jednej ręce
+        float twoHandCost = 1.0f;   // i w obu rękach
+        float medkitHeal = 0.0f;    // dodatkowe życie z apteczki
+        float medkitChance = 0.0f;  // dodatkowe % szans na apteczkę z przeciwnika
+    };
+    Perks perks;
+    float stunChanceTaken = 1.0f;   // mnożnik szansy, że trafienie, kopnięcie, strzał albo modyfikator atakującego ogłuszy tę postać (boss: 0.5)
+
     GunRules gun;                    // strzelanie: celność i prędkości
     GripRules grip;                  // broń jednoręczna trzymana oburącz
 
@@ -141,6 +157,7 @@ public:
     // Wypycha postać z okręgu (prosta kolizja z innymi postaciami)
     void ResolveCollision(Vector3 center, float radius);
     void Respawn(Vector3 position, float yaw);
+    void Place(Vector3 position, float yaw);  // przeniesienie bez zmiany życia i staminy (portal)
     // Poprawka położenia po kolizji z mapą (tylko x i z)
     void SetGroundPosition(Vector3 p) { position_.x = p.x; position_.z = p.z; }
     // Po zmianie ustawień (plik ustawienia.ini). reset = pełne życie i stamina
@@ -194,7 +211,8 @@ public:
     void AimLeap(Vector3 target);
     bool IsLeaping() const { return attacking_ && atk_.anim == Leap; }
     // Rzut butelką lewą ręką. Trafienie przerywa zamach
-    bool StartThrow(const RangedRules& rules);
+    // again: następny rzut z serii, zaczyna się, zanim ręka opadnie po poprzednim
+    bool StartThrow(const RangedRules& rules, bool again = false);
     bool IsThrowing() const { return throwTime_ >= 0.0f; }
     bool HoldsBottle() const { return IsThrowing() && throwTime_ < throwWindup_ && alive_; }
     bool ThrewThisFrame() const { return threw_; }
@@ -205,6 +223,18 @@ public:
     bool IsShoving() const { return shoveTime_ >= 0.0f; }
     bool ShoveThisFrame() const { return shoved_; }  // ręka właśnie doszła do końca
     bool ShoveReaches(const Player& target) const;
+    // --- ataki bossów (Boss.cpp) ---
+    // Cios z góry w podanym tempie; może przerwać końcówkę poprzedniego
+    bool StartChop(float speed, float damage);
+    bool StrikeLanded() const { return attacking_ && atkTime_ > atk_.hitEnd + 0.05f; }  // ostrze już opadło, następny cios może się zacząć
+    // Bączek: obroty z bronią na długość rąk. Każdy obrót to osobny zamach. Kierunek marszu daje SteerSpin
+    bool StartSpin(const BossRules& rules, float seconds);
+    void SteerSpin(Vector3 target) { spinTarget_ = target; }
+    void StopSpin();                // wyhamowuje wcześniej
+    bool IsSpinning() const { return attacking_ && atk_.anim == Spin; }
+    // Nieugięty: trafienia nadal zabierają życie, ale nie przerywają ruchu (atak specjalny bossa). Parada przerywa
+    void SetPoise(bool on) { poise_ = on; }
+
     // Cios, którego nie zatrzyma blok ani parada jedną ręką: broń dwuręczna i doskok
     bool StrikePierces() const { return IsHeavy() || (IsLeaping() && leapPierces_); }
 
@@ -221,6 +251,8 @@ public:
     HitResult ReceiveKick(Vector3 attackerPos, float push, float damage);
     // Kula: blok jej nie zatrzymuje, stun = s ogłuszenia
     HitResult ReceiveShot(Vector3 attackerPos, float damage, float stun);
+    // Losuje ogłuszenie z modyfikatora po trafieniu, które zadało obrażenia. true = ogłuszony
+    bool TryStun(Player& target) const;
     void OnAttackBlocked();                           // nasz cios zablokowany -> odbicie
     void OnAttackParried();                           // nasz cios sparowany -> długie ogłuszenie
     // Ile s do wejścia ostrza w fazę obrażeń (-1 = nie atakuje / już po) - dla AI
@@ -254,6 +286,7 @@ public:
 
     Vector3 Position() const { return position_; }
     float Yaw() const { return yaw_; }
+    Vector3 Velocity() const { return {velocity_.x, 0.0f, velocity_.z}; }
     float Speed() const { return std::sqrt(velocity_.x * velocity_.x + velocity_.z * velocity_.z); }
     bool IsBlocking() const { return blocking_; }
     Vector3 Forward() const { return {std::sin(yaw_), 0.0f, std::cos(yaw_)}; }
@@ -314,6 +347,7 @@ private:
         Lunge, Kick,
         AtkFwd1, AtkFwd2,  // cios z góry i powtórzenie; oba z jednej animacji Atak_Przod
         Leap,  // bez animacji: nogi ze Skoku, ręce i tułów liczy LeapHold
+        Spin,  // bez animacji: bączek, ręce i broń liczy SpinHold, obrót SpinRate
         Count
     };
     struct AttackInfo { A anim; A next; float cancelTime; float impactTime; float hitStart; float hitEnd; };
@@ -472,7 +506,19 @@ private:
     Hold LeapHold(float t) const;
     Hold ChopHold(float fall, float lean) const;
 
+    // bossowie
+    float strikeSpeed_ = 1.0f, strikeDamage_ = 1.0f;  // mnożniki bieżącego ciosu
+    bool poise_ = false;
+    bool ResistsStun() const { return poise_ || (stunChanceTaken < 1.0f && (float)GetRandomValue(0, 9999) >= stunChanceTaken * 10000.0f); }
+    float spinWindup_ = 0.7f, spinEnd_ = 6.0f;        // s: koniec zamachu i całego bączka
+    float spinTurn_ = 0.75f, spinSpeed_ = 0.0f, spinDamage_ = 1.0f, spinAngle_ = 0.0f;
+    Vector3 spinTarget_{0, 0, 0};
+    float SpinRate() const;                           // 0..1 pełnych obrotów
+    void UpdateSpin(float dt);
+    Hold SpinHold() const;
+
     // rzut butelką
+    bool throwAgain_ = false;       // kolejny rzut z serii: ręka wraca z wyprostu, a nie z boku
     float throwTime_ = -1.0f;       // s od początku zamachu, -1 = nie rzuca
     float throwWindup_ = 0.6f;
     float throwW_ = 0.0f;           // waga pozy
@@ -557,13 +603,19 @@ private:
     float MoveSpeedScale() const { return baseMoveSpeed * moveSpeedBuff; }
     float AttackSpeed() const  // kopnięcie i doskok nie zależą od broni; dolna granica, żeby cios zawsze się skończył
     {
-        return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * (weapon_ && !IsKicking() && !IsLeaping() ? weapon_->speed * (GripBonus() ? grip.speed : OneHandMelee() ? std::fmax(oneHandAttackSpeedBuff, 0.1f) : 1.0f) : 1.0f) *
+        if (IsSpinning()) return 1.0f;  // czasy bączka są w sekundach
+        return std::fmax(baseAttackSpeed * attackSpeedBuff, 0.1f) * strikeSpeed_ * (weapon_ && !IsKicking() && !IsLeaping() ? weapon_->speed * (GripBonus() ? grip.speed : OneHandMelee() ? std::fmax(oneHandAttackSpeedBuff, 0.1f) : 1.0f) : 1.0f) *
                (attackWeak_ && exhausted_ ? std::fmax(exhaustedSpeed, 0.1f) : 1.0f);
     }
     bool OneHandMelee() const { return weapon_ && !HasGun() && !IsTwoHanded(); }
     bool GripBonus() const { return IsTwoHanded() && !HasGun() && !IsHeavy(); }  // broń jednoręczna w obu rękach
-    float WeaponStamina() const { return weapon_ ? weapon_->stamina * (GripBonus() ? grip.stamina : 1.0f) : 1.0f; }
-    bool IsSpecial() const { return IsLunging() || IsKicking() || IsLeaping(); }
+    float WeaponStamina() const
+    {
+        if (!weapon_) return 1.0f;
+        const float perk = HasGun() ? 1.0f : IsTwoHanded() ? perks.twoHandCost : perks.oneHandCost;
+        return weapon_->stamina * (GripBonus() ? grip.stamina : 1.0f) * perk;
+    }
+    bool IsSpecial() const { return IsLunging() || IsKicking() || IsLeaping() || IsSpinning(); }
     void UpdateWeaponGrip();
     float MaxSpeedScale() const;
     void StartAttack(const AttackInfo& info);

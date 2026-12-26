@@ -7,7 +7,7 @@
 
 SkillTree::Base SkillTree::Base::Of(const Player& p)
 {
-    return {p.maxHp, p.maxStamina, p.staminaRegen, p.attackSpeedBuff, p.damageBuff};
+    return {p.maxHp, p.maxStamina, p.staminaRegen, p.exhaustedDelay, p.moveSpeedBuff, p.attackSpeedBuff, p.damageBuff};
 }
 
 void SkillTree::Base::Restore(Player& p) const
@@ -15,8 +15,11 @@ void SkillTree::Base::Restore(Player& p) const
     p.maxHp = maxHp;
     p.maxStamina = maxStamina;
     p.staminaRegen = staminaRegen;
+    p.exhaustedDelay = exhaustedDelay;
+    p.moveSpeedBuff = moveSpeedBuff;
     p.attackSpeedBuff = attackSpeedBuff;
     p.damageBuff = damageBuff;
+    p.perks = {};
 }
 
 void SkillTree::SetRules(const SkillRules& rules)
@@ -72,6 +75,29 @@ float SkillTree::Bonus(Skill skill) const
     return (float)levels * NodeBonus({0, (int)skill, 0}, skill) + (float)hubs * NodeBonus({0, SkillNode::HUB, 0}, skill);
 }
 
+int SkillTree::PendingPath(int segment) const
+{
+    if (!hubs_[segment]) return -1;
+    for (int p = 0; p < SKILL_COUNT; ++p) if (taken_[segment][p] >= levels_ && mods_[segment][p] == 0) return p;
+    return -1;
+}
+
+bool SkillTree::ChooseMod(int segment, int path, int mod)
+{
+    if (!hubs_[segment] || taken_[segment][path] < levels_ || mods_[segment][path] != 0) return false;
+    mods_[segment][path] = mod + 1;
+    return true;
+}
+
+int SkillTree::ModTier(Skill skill, int mod) const
+{
+    int tier = 0;
+    for (const auto& segment : mods_) tier += segment[(int)skill] == mod + 1 ? 1 : 0;
+    return std::min(tier, MOD_TIERS);
+}
+
+float SkillTree::ModValue(Skill skill, int mod, int tier) const { return rules_.mods[(int)skill][mod] * (float)tier; }
+
 void SkillTree::Apply(Player& p, const Base& base) const
 {
     base.Restore(p);
@@ -81,4 +107,14 @@ void SkillTree::Apply(Player& p, const Base& base) const
     if (base.maxStamina > 0.0f) p.staminaRegen *= p.maxStamina / base.maxStamina;
     p.attackSpeedBuff *= 1.0f + Bonus(Skill::AttackSpeed) / 100.0f;
     p.damageBuff *= 1.0f + Bonus(Skill::Damage) / 100.0f;
+
+    p.perks.stunChance = ModValue(Skill::Damage, 0);
+    p.perks.stunTime = rules_.modStun;
+    p.perks.twoHandCost = std::max(0.0f, 1.0f - ModValue(Skill::Damage, 1) / 100.0f);
+    p.moveSpeedBuff *= 1.0f + ModValue(Skill::AttackSpeed, 0) / 100.0f;
+    p.perks.oneHandCost = std::max(0.0f, 1.0f - ModValue(Skill::AttackSpeed, 1) / 100.0f);
+    p.staminaRegen *= 1.0f + ModValue(Skill::Stamina, 0) / 100.0f;
+    p.exhaustedDelay /= 1.0f + ModValue(Skill::Stamina, 1) / 100.0f;
+    p.perks.medkitHeal = ModValue(Skill::Health, 0) / Player::HP_SHOWN;
+    p.perks.medkitChance = ModValue(Skill::Health, 1);
 }

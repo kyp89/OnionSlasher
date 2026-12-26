@@ -15,7 +15,7 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `cebula_gracz_harcerz.glb`, `cebula_bohaterka_harcerka.glb` | mundury harcerskie ZHR, dorośli instruktorzy |
 | `cebula_gracz_strazak.glb`, `cebula_bohaterka_strazaczka.glb` | stroje strażaków śląskiej OSP |
 | `cebula_gracz_strazak_prl.glb`, `cebula_bohaterka_strazaczka_prl.glb` | strażacy z czasów Stara 25 |
-| `cebula_gracz_garnitur.glb`, `cebula_gracz_bez_marynarki.glb`, `cebula_bohaterka_suknia_czarna.glb`, `cebula_bohaterka_suknia_czerwona.glb` | stroje galowe: garnitur, wersja bez marynarki, suknia czarna i czerwona |
+| `cebula_gracz_garnitur.glb`, `cebula_gracz_bez_marynarki.glb`, `cebula_bohaterka_suknia_czarna.glb`, `cebula_bohaterka_suknia_czerwona.glb`, `cebula_bohaterka_suknia_*_krotka.glb` | stroje galowe: garnitur, wersja bez marynarki, suknia czarna i czerwona, długa i krótsza |
 | `cebula.glb` | poprzednia cebula, model tymczasowy bohaterki |
 | `dynia.glb` | przeciwnik (wariant): dynia z kijem |
 | `burak_reworked.glb` | przeciwnik (wariant): burak z siekierą |
@@ -70,9 +70,10 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Wczytaj pliki .ini | F5 (Windows) | – |
 | Menu: ustawienia, sterowanie, gra od nowa, powrót do menu, wyjście | Esc | Options / Start |
 | Informacje do testowania (pokaż / ukryj) | F1 | – |
+| Portal na arenę bossa od razu (po włączeniu F1) | B | – |
 | Znacznik w rejestrze walki | F2 (Windows) | – |
 
-Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, Czarnych Górali, mundur harcerski ZHR, strażaka OSP: współczesnego lub z czasów Stara 25, albo galowy w dwóch wersjach; bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, Czarnych Górali, mundur harcerski ZHR, strażaka OSP: współczesnego lub z czasów Stara 25, albo galowy w dwóch wersjach (u bohaterki w czterech); bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
 
 W menu w trakcie gry (Esc) „Zacznij od nowa” zaczyna od pierwszej walki tą samą postacią, na tej samej mapie, a „Powrót do menu” kończy rozgrywkę i wraca do wyboru postaci. Jedna rozgrywka to funkcja `Play` w `src/main.cpp`: jej stan to zmienne lokalne, więc nowe zmienne same się zerują.
 
@@ -123,6 +124,17 @@ Runda to pokonanie całej puli przeciwników. Każda daje punkt umiejętności i
 - Punkty zdrowia są na ekranie, gdzie `zycie = 10` to 100 punktów (`Player::HP_SHOWN`), więc +10 to jedno dodatkowe trafienie mieczem.
 - Razem ze staminą rośnie jej odnawianie, więc pełny pasek wraca tak samo długo.
 - Śmierć nie zabiera umiejętności. Zaczynają się od zera po „Zacznij od nowa” i „Powrót do menu”.
+
+**Modyfikatory** (arkusz Modyfikatory w `notes/OnionSlasher.xlsx`). Kupiony węzeł daje wybór jednego z dwóch modyfikatorów z każdej pełnej ścieżki swojego segmentu, bez dodatkowych punktów. Ścieżkę można też zapełnić po kupieniu węzła. Odłożony wybór czeka, a węzeł pulsuje. Poziom (1-5) to liczba wyborów danego modyfikatora, liczy się wartość najwyższego poziomu, a różne modyfikatory działają razem.
+
+| Ścieżka | Modyfikator 1, na poziom | Modyfikator 2, na poziom |
+| --- | --- | --- |
+| Siła ataku | +10% szans na ogłuszenie trafionego (1 s, tylko biała broń, bez kopnięcia) | ciosy bronią trzymaną oburącz: -10% staminy |
+| Szybkość ataku | ruch szybszy o 20% | ciosy białą bronią w jednej ręce: -10% staminy |
+| Stamina | odnawianie szybsze o 20% | wycieńczenie krótsze: 1,2 raza ... 2 razy |
+| Zdrowie | apteczka leczy o 10 punktów więcej | +10% szans na apteczkę, dodawane do `apteczka_szansa` |
+
+Liczby: sekcja `[modyfikatory]`. Odporność postaci na ogłuszenie z modyfikatora: `Player::stunChanceTaken` (0.5 = połowa szansy, dla bossów).
 
 Liczby, długość ścieżki i liczba segmentów: sekcja `[umiejetnosci]`. Kod: zasady i bonusy w `Skills.hpp/.cpp`, okno w `SkillMenu.hpp/.cpp`.
 
@@ -220,6 +232,25 @@ Gdy gracz bez przerwy atakuje z bliska tego samego przeciwnika, ten odpycha go r
 - Odepchnięcie nie zabiera życia, przerywa cios gracza, a blok go nie zatrzymuje. Omija je unik. Ciosy gracza nie przerywają odpychania, kopnięcie tak.
 - Naraz odpycha jeden przeciwnik. Doskok po odepchnięciu nie kosztuje go staminy i nie czeka na zegar puli.
 - Liczby: `ustawienia.ini`, sekcja `[napieranie]` (`pewne_po = 0` wyłącza). Kod: `Dummy::TrackPress`, `EnemyPool::UpdateShove`, `Player::StartShove`, `PressRules.hpp`.
+
+### Boss i jego arena
+
+Na mapie, która ma swoją arenę (na razie tylko kopalnia), po każdych czterech wygranych walkach zamiast następnej puli przeciwników pojawia się portal. Gra czeka, aż gracz sam w niego wejdzie. Napis z odległością pokazuje, gdzie jest, a gdy portal jest poza ekranem, strzałka przy brzegu mówi, w którą stronę się obrócić. Po pokonaniu bossa portal powrotny prowadzi z powrotem na mapę, do następnej zwykłej walki. Na arenę gracz wchodzi z pełnym zapasem apteczek. Wygrana z bossem odnawia życie i amunicję, ale nie daje punktu umiejętności i nie liczy się do liczby przeciwników. Gdy gracz zginie na arenie, wraca na jej początek (znów z apteczkami), a boss odzyskuje całe życie.
+
+Boss kopalni to **Przodownik**, burak górnik z kilofem: 3x życie, tyle samo staminy i 1,5x skupienie zwykłego przeciwnika oraz o połowę mniejsza szansa na ogłuszenie. Każdy następny boss w tej samej grze ma o 30% więcej życia i o 15% większe obrażenia niż pierwszy raz (drugi +30%, trzeci +60%). Strzał z każdej broni palnej zabiera mu tylko promil życia i nie ogłusza. Bije zwykłymi ciosami jak każdy przeciwnik (gdy przychodzi na to pora, rezygnuje z obrony), a co kilka sekund używa jednego z trzech ataków specjalnych:
+
+- **Cegły:** 5-10 rzutów co 0,5 s, każdy celuje od nowa. Bieg w bok, unik i blok działają.
+- **Seria z góry:** 3-5 ciosów, każdy szybszy. Po uniku gracza doskakuje i powtarza cios. Kilof przebija blok jedną ręką, oburącz da się go zatrzymać.
+- **Bączek:** po dwóch unikach w bok w ciągu 8 s. Kręci się 5-8 s z kilofem na całą długość rąk i idzie na gracza.
+
+Trafienia nie przerywają tych ataków, robi to tylko parada albo ogłuszenie z modyfikatora.
+
+Liczby są w `ustawienia.ini`, sekcja `[boss]` (F5 je wczytuje). Pod F1 klawisz B od razu otwiera portal.
+
+Nowy boss albo arena innej mapy nie wymaga zmian w kodzie, dopóki wystarczą te trzy ataki:
+
+1. Arena to zwykła mapa z dodatku do Blendera, wyeksportowana do `assets/mapy/<mapa>/arena` (START = gracz, WROG = boss). Nie widać jej na ekranie wyboru mapy.
+2. Boss to sekcja w `assets/bossowie.ini`: mapa, nazwa, model, broń, mnożniki i lista ataków. Gdy mapa ma ich kilku, gra losuje.
 
 ### Broń palna
 
