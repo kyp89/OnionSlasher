@@ -5,8 +5,11 @@
 
 #include "BossRules.hpp"
 #include "PressRules.hpp"
+#include "PressureRules.hpp"
 #include "RangedRules.hpp"
+#include "ShockRules.hpp"
 #include "Skills.hpp"
+#include "SupportRules.hpp"
 
 class Player;
 class Dummy;
@@ -19,7 +22,8 @@ struct GameSettings {
     float lockRange = 15.0f;         // maksymalna odległość locka (m)
     float playerRespawnDelay = 3.0f; // s po śmierci gracza
     float parryHitStop = 0.1f;       // s zatrzymania akcji po paradzie
-    float roundHeal = 1.0f;          // część maks. życia odnawiana po rundzie
+    float roundHealTo = 0.5f;        // część maks. życia, do której wraca po rundzie, jeśli jest niżej
+    float roundMedkits = 1.0f;       // apteczki po rundzie dla gracza, który nie ma żadnej, w granicach medkitMax
     float medkitChance = 30.0f;      // % szans, że pokonany przeciwnik upuści apteczkę
     float medkitHeal = 0.4f;         // część maks. życia, którą oddaje apteczka
     float medkitLife = 15.0f;        // s, po których leżąca apteczka znika (0 = nigdy)
@@ -33,12 +37,15 @@ struct GameSettings {
     float aimSensitivity = 0.5f;     // czułość kamery przy celowaniu
     RangedRules ranged;              // ataki dystansowe przeciwników
     PressRules press;                // odpychanie napierającego gracza
+    PressureRules pressure;          // coraz śmielsi przeciwnicy po kolejnych bossach
     BossRules boss;                  // portale i ataki bossów
+    SupportRules support;            // Sanitariusz i Rzucacz butelek
+    ShockRules shock;                // porażenie prądem
     SkillRules skills;               // drzewko umiejętności gracza
     float wheelSpeed = 0.2f;         // tempo gry przy otwartym kole broni
 };
 
-// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [dystans] [boss] [umiejetnosci] [modyfikatory] [gra],
+// Plik ustawień (assets/ustawienia.ini): "klucz = wartość", sekcje [tempo] [strzelanie] [dwurecz] [gracz] [przeciwnik] [ai] [dystans] [przeszkadzajki] [sanitariusz] [rzucacz] [boss] [porazenie] [umiejetnosci] [modyfikatory] [gra],
 // komentarze zaczynają się od # lub ;. Brakujące klucze zostają przy wartościach z kodu.
 // W grze: F5 wczytuje plik ponownie.
 class Settings {

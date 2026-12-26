@@ -146,6 +146,7 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     ai("szansa_dwurecz",         &dummy.twoHandChance,      "% przeciwników, którzy na broń dwuręczną gracza chwytają swoją oburącz");
     ai("reakcja_dwurecz",        &dummy.gripReactionDelay,  "s, po których zmieniają chwyt");
     ai("rezerwa_staminy",        &dummy.staminaReserve,     "nie atakuje, jeśli zostałoby mniej staminy niż koszt ataku + rezerwa");
+    ai("agresja",                &dummy.aggression,         "jak często atakują wszyscy przeciwnicy: 1 = normalnie, 1.5 = krótsze przerwy i szybszy odpoczynek o połowę");
     ai("przerwa_ataku_min",      &dummy.attackCooldownMin,  "s");
     ai("przerwa_ataku_max",      &dummy.attackCooldownMax,  "s");
     ai("odrodzenie",             &dummy.respawnDelay,       "s po śmierci");
@@ -198,7 +199,10 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     boss("odnowa_po_smierci",    &b.freshAfterDeath, "1 = gdy gracz zginie, boss wraca do pełnego życia, 0 = zostaje ranny");
     boss("nastepny_zycie",       &b.nextHealth,      "% życia więcej przy każdym kolejnym bossie w tej samej grze");
     boss("nastepny_obrazenia",   &b.nextDamage,      "% obrażeń więcej, tak samo");
+    boss("nastepny_agresja",     &b.nextAggression,  "% agresji więcej, tak samo, ale najwyżej [presja] poziom_max razy");
     boss("strzal_zycie",         &b.bulletHealth,    "% pełnego życia, które zabiera strzał z każdej broni; nie ogłusza (0 = jak zwykłemu przeciwnikowi)");
+    boss("strzal_skupienie",     &b.bulletFocus,     "% pełnego skupienia, które zabiera sekunda celnego ognia z każdej broni; jeden strzał tyle razy przerwa z bronie.ini");
+    boss("agresja",              &b.aggression,      "mnożnik [ai] agresja dla bossów");
     boss("przerwa_min",          &b.pauseMin,        "s zwykłej walki między atakami specjalnymi");
     boss("przerwa_max",          &b.pauseMax,        "s");
     boss("cegly_min",            &b.bricksMin,       "ile cegieł w serii");
@@ -225,6 +229,72 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     boss("baczek_obrazenia",     &b.spinDamage,      "mnożnik obrażeń broni, najwyżej jedno trafienie na obrót");
     boss("baczek_uniki",         &b.spinDodges,      "tyle uników gracza w bok uruchamia bączka...");
     boss("baczek_pamiec",        &b.spinMemory,      "...jeśli zdążył je zrobić w tylu sekundach");
+    boss("glowny_po_walkach",    &b.mainAfter,       "po tylu walkach zaraz po mini bossie przychodzi główny boss (0 = nigdy)");
+    boss("faza_przerwa",         &b.phaseTime,       "s między fazami głównego bossa: ładuje się i jest nietykalny");
+    boss("torba_blokada",        &b.bagLock,         "s bez porażania po strzale w torbę");
+    boss("pioruny_min",          &b.boltsMin,        "ile piorunów w serii");
+    boss("pioruny_max",          &b.boltsMax,        "");
+    boss("pioruny_odstep",       &b.boltEvery,       "s między pierwszymi dwoma");
+    boss("pioruny_przyspieszenie",&b.boltFaster,     "każda następna przerwa tyle razy krótsza");
+    boss("pioruny_ostrzezenie",  &b.boltWarn,        "s od zaznaczenia miejsca do uderzenia (skraca się razem z przerwami)");
+    boss("pioruny_promien",      &b.boltRadius,      "m");
+    boss("pioruny_obrazenia",    &b.boltDamage,      "ile życia zabiera jeden");
+    boss("pioruny_wyprzedzenie", &b.boltLead,        "0 = uderza tam, gdzie gracz stoi, 1 = tam, gdzie dobiegnie");
+    boss("pole_promien_od",      &b.fieldFrom,       "m, pole porażenia na początku");
+    boss("pole_promien_do",      &b.fieldTo,         "m, i gdy przestanie rosnąć");
+    boss("pole_rosnie",          &b.fieldGrow,       "s");
+    boss("pole_czas",            &b.fieldLife,       "s do zniknięcia");
+    boss("pole_obrazenia",       &b.fieldDamage,     "życia co pole_odstep; za każdym razem też szansa na porażenie");
+    boss("pole_odstep",          &b.fieldTick,       "s");
+    boss("ciecia_ile",           &b.slashes,         "ciosów bocznych po doskoku");
+    boss("ciecia_tempo",         &b.slashSpeed,      "razy szybkosc broni");
+    boss("ciecia_doskok",        &b.slashDash,       "m, najdłuższy doskok do gracza w każdym ciosie bocznym (0 = bije z miejsca)");
+    boss("ciecia_obrazenia",     &b.slashDamage,     "mnożnik obrażeń broni, także ciosu z doskoku");
+    boss("odepchniecie_pole",    &b.repelField,      "% szans, że piorun po odepchnięciu gracza zostawi pole");
+
+    PressureRules& pr = game.pressure;
+    auto pressure = [&](const char* k, float* v, const char* c) { params.push_back({"presja", k, v, c}); };
+    pressure("poziom_max",       &pr.maxLevel,   "najwyższy poziom; każdy pokonany mini boss to jeden (0 = bez presji)");
+    pressure("agresja",          &pr.aggression, "na poziom: o tyle rośnie mnożnik agresji (0.25 = na 4. poziomie dwa razy)");
+    pressure("bieg_blizej",      &pr.runCloser,  "m na poziom: z tylu bliżej jeszcze biegnie do gracza, zamiast iść ([ai] dystans_biegu)");
+    pressure("razem",            &pr.together,   "% na poziom: więcej szans, że zaraz po ataku z daleka zaatakuje drugi");
+    pressure("okazja",           &pr.punish,     "% na poziom: szansa, że przeciwnik rzuci się na gracza, który się leczy, przeładowuje albo opadł z sił");
+    pressure("okazja_czas",      &pr.punishTime, "s takiego zrywu");
+    SupportRules& sr = game.support;
+    auto sup = [&](const char* k, float* v, const char* c) { params.push_back({"przeszkadzajki", k, v, c}); };
+    sup("po_pierwszym_bossie",   &sr.afterFirst,     "ilu w każdej walce po pierwszym mini bossie");
+    sup("po_drugim_bossie",      &sr.afterSecond,    "po drugim: losowo od 1 do tylu, w dowolnej mieszance");
+    sup("szansa",                &sr.chance,         "% walk, w których się pojawiają");
+    auto medic = [&](const char* k, float* v, const char* c) { params.push_back({"sanitariusz", k, v, c}); };
+    medic("agresja",             &sr.medicAggression,"mnożnik [ai] agresja: jak często leczy i bije");
+    medic("zycie",               &sr.medicHealth,    "mnożnik życia zwykłego przeciwnika");
+    medic("predkosc",            &sr.medicSpeed,     "mnożnik prędkości zwykłego przeciwnika");
+    medic("leczenie_promien",    &sr.healRadius,     "m, zielony krąg na ziemi");
+    medic("leczenie",            &sr.healAmount,     "część maks. życia, którą odzyskuje każdy w kręgu oprócz niego (0.12 = 12%)");
+    medic("leczenie_co",         &sr.healEvery,      "s");
+    medic("leczenie_zamach",     &sr.healWindup,     "s, przez które trafienie jeszcze przerywa leczenie");
+    medic("ucieka_od",           &sr.medicFlee,      "m: gdy gracz jest bliżej, odchodzi");
+    medic("walczy_od",           &sr.medicFight,     "m: gdy gracz go dopadnie, walczy");
+    medic("walczy_czas",         &sr.medicFightTime, "s, potem znowu próbuje odejść");
+    auto thrower = [&](const char* k, float* v, const char* c) { params.push_back({"rzucacz", k, v, c}); };
+    thrower("agresja",           &sr.throwerAggression,"mnożnik [ai] agresja: krótsze przerwy przed serią i między butelkami");
+    thrower("zycie",             &sr.throwerHealth,  "mnożnik życia zwykłego przeciwnika");
+    thrower("predkosc",          &sr.throwerSpeed,   "mnożnik prędkości zwykłego przeciwnika; gracz bez ulepszeń ma 1.25 (playerMoveSpeedBuff)");
+    thrower("butelki_min",       &sr.bottlesMin,     "ile butelek w serii");
+    thrower("butelki_max",       &sr.bottlesMax,     "");
+    thrower("butelki_odstep",    &sr.bottleEvery,    "s między butelkami");
+    thrower("przerwa",           &sr.throwerPause,   "s od dobiegnięcia na miejsce do zamachu");
+    thrower("butelka_predkosc",  &sr.bottleSpeed,    "m/s");
+    thrower("butelka_obrazenia", &sr.bottleDamage,   "ile życia zabiera jedna");
+    thrower("butelka_wyprzedzenie",&sr.bottleLead,   "0 = rzuca tam, gdzie gracz stoi, 1 = tam, gdzie dobiegnie");
+    thrower("dystans_min",       &sr.throwerNear,    "m od gracza: stąd rzuca");
+    thrower("dystans_max",       &sr.throwerFar,     "m od gracza");
+    thrower("ucieka_od",         &sr.throwerFlee,    "m: gdy gracz jest bliżej, przerywa serię i ucieka");
+
+    auto shock = [&](const char* k, float* v, const char* c) { params.push_back({"porazenie", k, v, c}); };
+    shock("czas_min",            &game.shock.timeMin, "s, losowo od czas_min do czas_max");
+    shock("czas_max",            &game.shock.timeMax, "s");
+    shock("odpornosc",           &game.shock.rest,    "s po porażeniu, przez które nie da się porazić znowu");
 
     auto skill = [&](const char* k, float* v, const char* c) { params.push_back({"umiejetnosci", k, v, c}); };
     SkillRules& s = game.skills;
@@ -258,7 +328,8 @@ std::vector<Settings::Param> Settings::Bind(Player& player, Dummy& dummy, GameSe
     g("zasieg_locka",     &game.lockRange,          "m");
     g("odrodzenie_gracza",&game.playerRespawnDelay, "s po śmierci gracza");
     g("parada_zatrzymanie",&game.parryHitStop,      "s zatrzymania akcji po paradzie (efekt)");
-    g("runda_leczenie",   &game.roundHeal,          "część maks. życia odnawiana po rundzie (1 = całe, 0 = nic)");
+    g("runda_zycie",      &game.roundHealTo,        "część maks. życia, do której wraca po rundzie; gdy ma więcej, nic się nie zmienia (1 = do pełna, 0 = nigdy)");
+    g("runda_apteczki",   &game.roundMedkits,       "tyle apteczek dostaje po rundzie gracz, który nie ma żadnej (po mini bossie zawsze komplet i pełne życie)");
     g("apteczka_szansa",  &game.medkitChance,       "% szans, że pokonany przeciwnik upuści apteczkę");
     g("apteczka_leczenie",&game.medkitHeal,         "część maks. życia, którą oddaje apteczka (0.4 = 40%)");
     g("apteczka_znika",   &game.medkitLife,         "s, po których leżąca apteczka znika (0 = nigdy)");
@@ -338,6 +409,10 @@ bool Settings::Write(const std::string& path, Player& player, Dummy& dummy, Game
                                {"przeciwnik", "Postać przeciwnika (manekina) - te same parametry co gracz"},
                                {"ai", "Zachowanie przeciwnika i jego skupienie"},
                                {"dystans", "Ataki dystansowe przeciwników: rzut butelką i atak z doskoku"},
+                               {"presja", "Presja: po każdym mini bossie przeciwnicy atakują częściej i śmielej. Życie i obrażenia bez zmian"},
+                               {"przeszkadzajki", "Sanitariusz i Rzucacz butelek: kiedy przychodzą"},
+                               {"sanitariusz", "Sanitariusz: leczy innych i unika gracza"},
+                               {"rzucacz", "Rzucacz butelek: seria i zmiana pozycji"},
                                {"boss", "Portal na arenę i ataki bossa (kto jest bossem której mapy: bossowie.ini)"},
                                {"umiejetnosci", "Drzewko umiejętności gracza (po każdej rundzie)"},
                                {"modyfikatory", "Modyfikatory z węzłów drzewka, wartość za każdy poziom (1-5)"},

@@ -15,12 +15,15 @@ class Shooting {
 public:
     struct Aim {
         int enemy = -1;             // przeciwnik na linii strzału (numer w puli), -1 = nikt
+        bool bag = false;           // celownik jest na torbie bossa
         Vector3 point{0, 0, 0};     // dokąd leci kula
     };
     struct Shot {
         int enemy = -1;             // do kogo był strzał
         Player::HitResult result = Player::HitResult::None;  // None = pudło
         bool dodged = false;
+        float focusLoss = 0.0f;     // skupienie, które stracił boss
+        bool bag = false;           // trafił w torbę bossa: porażanie wyłączone
     };
 
     // Celowanie: przeciwnik pod celownikiem na środku ekranu. Bez celowania: najbliższy kierunkowi

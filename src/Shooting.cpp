@@ -54,7 +54,18 @@ Shooting::Aim Shooting::FindAim(const Player& player, const EnemyPool& pool, con
             const Player& body = pool[i].Body();
             if (!body.IsTargetable()) continue;
             const float t = HitDistance(body, from, dir);
-            if (t >= 0.0f && t < best) { best = t; aim.enemy = i; }
+            if (t >= 0.0f && t < best) { best = t; aim.enemy = i; aim.bag = false; }
+            // torba bossa: tylko gdy celownik jest na niej i nie zasłania jej ciało
+            if (!pool[i].BagIsTarget()) continue;
+            const Vector3 bag = pool[i].BagWorld();
+            const float along = Vector3DotProduct(Vector3Subtract(bag, from), dir), r = pool[i].BagRadius() + kAimMargin * 0.5f;
+            const Vector3 side = {bag.x - body.Position().x, 0.0f, bag.z - body.Position().z};
+            const bool front = Vector3DotProduct(side, {dir.x, 0.0f, dir.z}) < 0.5f * Vector3Length(side);  // nie wisi za bossem
+            if (front && along > 0.0f && along < range && Vector3Distance(Along(from, dir, along), bag) < r && (aim.enemy == i || along < best)) {
+                best = along;
+                aim.enemy = i;
+                aim.bag = true;
+            }
         }
         aim.point = Along(from, dir, best);
     } else {
@@ -76,6 +87,7 @@ Shooting::Aim Shooting::FindAim(const Player& player, const EnemyPool& pool, con
     const float clear = map.ShotClear(chest, aim.point);
     if (clear < 1.0f) {
         aim.enemy = -1;
+        aim.bag = false;
         aim.point = Vector3Lerp(chest, aim.point, clear);
     }
     return aim;
@@ -113,9 +125,11 @@ Shooting::Shot Shooting::Fire(Player& player, EnemyPool& pool, const GameMap& ma
     }
     if (hits == 0) return shot;
     if (body->IsEvading()) { shot.dodged = true; return shot; }
+    if (aim.bag && pool[aim.enemy].BagIsTarget()) { shot.bag = true; pool[aim.enemy].BreakBag(); }
     const bool tough = body->bulletHealth > 0.0f;  // boss: kule ledwo go drasną
     const float damage = tough ? body->maxHp * body->bulletHealth * (float)hits / (float)pellets : gun->damage * player.damageBuff * (float)hits / (float)pellets;
     shot.result = body->ReceiveShot(player.Position(), damage, tough ? 0.0f : gun->shotStun);
+    if (shot.result == Player::HitResult::Damaged) shot.focusLoss = pool[aim.enemy].OnShot(gun->shotPause * (float)hits / (float)pellets);
     return shot;
 }
 

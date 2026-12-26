@@ -23,6 +23,7 @@ An onion with a sword versus a gangster pumpkin with a baseball bat (C++ / rayli
 | `burak_zly.glb` | enemy variant: angry shirtless beet + crowbar |
 | `burak_okularnik.glb` | enemy variant: big-bellied beet with square glasses + entrenching shovel |
 | `burak_zaspany.glb` | enemy variant: sleepy big-bellied beet + sword |
+| `przeszkadzajka_sanitariusz.glb`, `przeszkadzajka_rzucacz.glb` | the Medic's cap and backpack, the Bottle thrower's flat cap and crate; the game puts them on a regular beet |
 | `butelka.glb` | the bottle thrown by enemies |
 | `apteczka.glb` | the medkit dropped by defeated enemies |
 | `strzykawka.glb` | the syringe in the hand while using a medkit |
@@ -75,6 +76,9 @@ Menus and hints show gamepad buttons as pictures. The set (PlayStation or Xbox) 
 | Menu: settings, controls, start over, return to menu, quit | Esc | Options / Start |
 | Test info (show / hide) | F1 | – |
 | Boss portal at once (with F1 on) | B | – |
+| Portal straight to the main boss (with F1 on) | G | – |
+| Restart this fight with Medics and Bottle throwers (with F1 on) | V | – |
+| Raise the enemy pressure level, then back to zero (with F1 on) | P | – |
 | Mark a spot in the combat log | F2 (Windows) | – |
 
 The game asks for the language (Polish / English) at start and then for the character: hero or heroine (left / right, 1–2, mouse or gamepad). Up / down or the arrows in the character's panel change the outfit (classic, Christmas, builder, a miner in gala or work clothes, a Poprad valley highlander, a ZHR scout instructor, a volunteer firefighter, modern or from the Star 25 era, or formal wear in two versions (four for the heroine); the heroine has two Christmas ones, with a long and a short dress). Outfits only change the look. All choices are remembered. Settings open there with the corner button, Esc or Triangle / Y.
@@ -121,7 +125,7 @@ A round means defeating the whole pool of enemies. Each one gives a skill point 
 - Stamina regeneration grows with the bar, so a full bar takes the same time to come back.
 - Death does not take skills away. "Start over" and "Return to menu" reset them.
 
-**Modifiers** (sheet Modyfikatory in `notes/OnionSlasher.xlsx`). A bought node offers one of two modifiers for every full path of its segment, at no extra cost. A path can also be filled after buying the node. A postponed choice waits and the node pulses. The level (1-5) is how many times that modifier was chosen, only the value of the highest level counts, and different modifiers work together.
+**Modifiers** (sheet Modyfikatory in `notes/OnionSlasher.xlsx`). A bought node offers one of two modifiers for every full path of its segment, at no extra cost. A path can also be filled after buying the node. A postponed choice waits and the node pulses. Full paths give nothing until there is a point for the node: the window then says what is missing. The level (1-5) is how many times that modifier was chosen, only the value of the highest level counts, and different modifiers work together.
 
 | Path | Modifier 1, per level | Modifier 2, per level |
 | --- | --- | --- |
@@ -136,9 +140,9 @@ Numbers, path length and the number of segments: section `[umiejetnosci]`. Code:
 
 ### Health and medkits
 
-A defeated enemy no longer heals the player or raises max health. It has a 30% chance to drop a medkit, which disappears after 15 s. Walk over it to pick it up, up to 3 at a time. It heals only when used: H / D-pad down starts a 2 s injection into the thigh, and 40% of max health comes back at its end. The character walks slowly meanwhile. A hit, block, dodge, jump or attack interrupts the injection, and the medkit is kept. After a round (the whole pool defeated) health is fully restored.
+A defeated enemy no longer heals the player or raises max health. It has a 30% chance to drop a medkit, which disappears after 15 s. Walk over it to pick it up, up to 3 at a time. It heals only when used: H / D-pad down starts a 1.3 s injection into the thigh, and 40% of max health comes back at its end. The character walks slowly meanwhile. A hit, block, dodge, jump or attack interrupts the injection, and the medkit is kept. After a round (the whole pool or a boss defeated) health comes back only up to 50%: a player who has more keeps what they have. They also get one medkit, but only if they have none. After a mini boss health and medkits are fully restored.
 
-- Numbers: `apteczka_*` and `runda_leczenie` in `[gra]`. The injection lasts `apteczka_uzycie` / `apteczka_tempo` seconds. A future bonus should multiply `Player::healSpeedBuff` (in `SkillTree::Apply`, and add it to `SkillTree::Base`).
+- Numbers: `apteczka_*`, `runda_zycie` and `runda_apteczki` in `[gra]`. The injection lasts `apteczka_uzycie` / `apteczka_tempo` seconds. A future bonus should multiply `Player::healSpeedBuff` (in `SkillTree::Apply`, and add it to `SkillTree::Base`).
 - Code: `src/Medkits.cpp` (on the ground), `Player::StartHeal` and `ApplyHealPose` (injection, pose computed by the game). Models: `assets/apteczka.glb`, `assets/strzykawka.glb`.
 
 ### Block and dodge priority
@@ -229,11 +233,26 @@ When the player keeps attacking the same enemy at close range, the enemy shoves 
 - Only one enemy shoves at a time. The follow-up leap costs no stamina and does not wait for the pool timer.
 - Numbers: `ustawienia.ini`, section `[napieranie]` (`pewne_po = 0` turns it off). Code: `Dummy::TrackPress`, `EnemyPool::UpdateShove`, `Player::StartShove`, `PressRules.hpp`.
 
+### Medic and Bottle thrower
+
+After the first mini boss every regular fight has one of them on top of the usual enemies, after the second one to three in any mix. The total never exceeds `max_przeciwnikow`. Maps without an arena get them after the same number of fights (from fight 5 and 9). They have a name tag and a ring on the ground, green or orange.
+
+- The **Medic** heals every other enemy in the green circle (6.5 m) by 12% every 4 s. A hit during the wind-up stops it. They stay near the wounded and away from the player, and fight only when cornered or when only Medics are left.
+- The **Bottle thrower** stops 7–10 m away, throws 3–5 bottles and runs to another spot. They outrun a player without movement speed upgrades. When the player has no ammo left for any gun, they come and fight.
+- Aggression: `agresja` in `[ai]` shortens the pauses between attacks of all enemies and speeds up their rest. `agresja` in `[boss]`, `[sanitariusz]` and `[rzucacz]` multiplies it for one type.
+- Numbers: `ustawienia.ini`, sections `[przeszkadzajki]`, `[sanitariusz]`, `[rzucacz]`. Code: `src/Support.cpp`, `EnemyPool::SupportCount`.
+
+### Pressure after each boss
+
+Every mini boss beaten raises the pressure level by one, up to four. Before the first boss nothing changes. Health, damage and swing speed of regular enemies stay the same. On maps without an arena the level rises after the same number of fights. Each level adds 25% aggression, makes enemies run in closer instead of walking, adds a 15% chance of a second ranged attack right after the first, and gives each enemy a 20% chance to rush a player who is healing, reloading or exhausted.
+
+At each next meeting the mini boss also gets 25% more aggression (`nastepny_agresja` in `[boss]`) on top of health and damage. Pressure does not affect the main boss or the Medic's healing. Numbers: `[presja]` in `ustawienia.ini`. With F1 on, P changes the level.
+
 ### Boss and its arena
 
-On a map that has its own arena (only the mine for now), a portal appears after every four fights won, instead of the next enemy pool. The game waits until the player walks into it. A label shows the distance, and an arrow at the screen edge points to a portal that is out of view. After the boss is defeated, a portal leads back to the map and the next regular fight. The player enters the arena with a full set of medkits. Beating a boss restores health and ammo, but gives no skill point and does not count towards the number of enemies. A player who dies in the arena respawns there (with medkits again) and the boss is back at full health.
+On a map that has its own arena (only the mine for now), a portal appears after every four fights won, instead of the next enemy pool. The game waits until the player walks into it. A label shows the distance, and an arrow at the screen edge points to a portal that is out of view. After the boss is defeated, a portal leads back to the map and the next regular fight. The player enters the arena with a full set of medkits. Beating a boss works like any round (health up to 50%, a medkit, ammo), but gives no skill point and does not count towards the number of enemies. A player who dies in the arena respawns there (with medkits again) and the boss is back at full health.
 
-The mine's boss is the **Foreman** (Przodownik), a miner beetroot with a pickaxe: 3x health, the same stamina and 1.5x focus of a regular enemy, and half the chance of being stunned. Every next boss in the same game has 30% more health and 15% more damage on top of the first one (the second +30%, the third +60%). A shot from any gun takes only 0.1% of its health and does not stun. It strikes like any regular enemy (giving up defence when it is time to hit), and every few seconds uses one of three special attacks:
+The mine's boss is the **Foreman** (Przodownik), a miner beetroot with a pickaxe: 3x health, the same stamina and 1.5x focus of a regular enemy, and half the chance of being stunned. Every next boss in the same game has 30% more health and 15% more damage on top of the first one (the second +30%, the third +60%). A shot from any gun takes only 0.1% of its health and does not stun, but it drains focus: 25% per second of accurate fire (`strzal_skupienie`; about 11% per pistol hit, 4% per rifle hit, up to 27% per shotgun blast). It strikes like any regular enemy (giving up defence when it is time to hit), and every few seconds uses one of three special attacks:
 
 - **Bricks:** 5-10 throws, one every 0.5 s, each aimed anew. Running sideways, dodging and blocking all work.
 - **Overhead series:** 3-5 strikes, each faster. If the player dodges, it leaps after them and strikes again. The pickaxe goes through a one-handed block, a two-handed block stops it.
@@ -243,10 +262,24 @@ Hits do not interrupt these attacks, only a parry or a stun from a skill modifie
 
 The numbers are in `ustawienia.ini`, section `[boss]` (F5 reloads them). With F1 on, B opens the portal at once.
 
-A new boss or an arena for another map needs no code as long as these three attacks are enough:
+A new boss or an arena for another map needs no code as long as the existing attacks are enough (these three and the main boss's below):
 
-1. The arena is an ordinary map from the Blender add-on, exported to `assets/mapy/<map>/arena` (START = player, WROG = boss). It is not listed in the map menu.
-2. The boss is a section in `assets/bossowie.ini`: map, name, model, weapon, multipliers and attacks. With several bosses per map the game picks one at random.
+1. The arena is an ordinary map from the Blender add-on, exported to `assets/mapy/<map>/arena` (START = player, WROG = boss). It is in the map menu only when `mapy.ini` has a `<map>/arena` entry; that starts the main boss fight at once.
+2. The boss is a section in `assets/bossowie.ini`: map, name, model, weapon, multipliers and attacks. With several bosses per map the game picks one at random. A boss with `glowny = 1` is never picked, it comes last.
+
+### The mine's main boss and electric shock
+
+The **Electrician** enters the arena right after the Foreman is beaten, once the player has 20 fights behind them (`glowny_po_walkach`), which is what the shortest way to the last skill hub costs. The player first gets health, ammo and medkits back. The boss has three phases (300, 500 and 600 health on screen) and one medkit returns after each. Between phases it charges for 2.5 s and cannot be hurt. If the player dies, the fight starts again from phase one.
+
+**Arena: Electrician** in the map menu starts this fight at once, with 20 skill points to spend.
+
+- **Shock:** a weapon trait (`porazenie` in `bronie.ini`; the cable has a 20% chance on every hit, shown under the boss bar). The victim stands and shakes for 2-3.3 s, loses all stamina and is exhausted. Hits do not shorten it, and for 4 s afterwards it cannot happen again. Section `[porazenie]`.
+- **Lightning:** 3-8 bolts, each at a spot marked on the ground, each faster. Blocking does not help, stepping away or dodging does. A growing shock field is left by the last bolt in phase 1, every second one in phase 2 and all of them in phase 3.
+- **Slashes:** a leap with an overhead strike and three side strikes, re-aimed each time.
+- **When the player keeps pressing:** it shoves them and fires a bolt (50% chance of a field), or hops back twice and leaves a field where it first landed.
+- **The bag** on its left hip is the weak spot: an aimed shot turns the shock off for 10 s. It then throws bricks, and shoves and leaps instead.
+
+Numbers: `[boss]` in `ustawienia.ini`; phases, bag and attacks in `bossowie.ini`. Code: `Boss.cpp`, `Lightning.cpp`, `Player::Shock`, `EnemyPool::StartMainBoss`.
 
 ### Guns
 

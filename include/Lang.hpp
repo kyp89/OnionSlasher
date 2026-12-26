@@ -20,6 +20,7 @@ struct Strings {
     const char* defeatedRespawn;
     const char* stamina;
     const char* exhausted;         // zamiast "stamina", gdy spadła do zera
+    const char* pressureFmt;       // %d %s, pod F1
     const char* focusFmt;          // %d %d
     const char* weaponFmt;         // %s
     const char* gunFmt;            // %s %s %.0f
@@ -51,7 +52,7 @@ struct Strings {
     const char* missed;
     const char* focusLossFmt;      // %d
     const char* medkitFmt;         // %d
-    const char* roundHealed;       // życie po rundzie
+    const char* roundHealedFmt;    // %d, życie po rundzie
     const char* fullHealth;        // apteczka przy pełnym życiu
     const char* medkitPickedFmt;   // %d %d (ile ma, ile może mieć)
     const char* medkitsFullFmt;    // %d
@@ -59,8 +60,19 @@ struct Strings {
     const char* healing;           // nad paskiem zastrzyku
     const char* medkitKey;         // przy liczniku apteczek
     const char* dummyLabelFmt;     // %d
+    const char* medicName;         // nad głową przeszkadzajki, zawsze
+    const char* throwerName;
+    const char* medicHealFmt;      // %d, nad wyleczonym przeciwnikiem
     const char* portalBoss;        // nad portalem, za nim odległość
     const char* portalBack;
+    const char* shocked;           // porażenie prądem
+    const char* shockLeftFmt;      // %.1f, pasek pod postacią
+    const char* bagBroken;         // strzał w torbę bossa
+    const char* shockTraitFmt;     // %s %.0f, cecha broni na pasku bossa
+    const char* shockOffFmt;       // %.0f s
+    const char* phaseFmt;          // %d %d
+    const char* phaseMedkit;       // po fazie
+    const char* allRestored;
 
     // Ustawienia
     const char* logMarked;         // F2: znacznik w rejestrze walki
@@ -132,6 +144,7 @@ struct Strings {
     const char* modNowFmt;         // %s: obecna wartość
     const char* modHint;
     const char* modAvailable;
+    const char* modNoPoints;       // pełna ścieżka, a brakuje punktu na węzeł
     const char* stunned;
 };
 

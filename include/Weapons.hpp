@@ -21,6 +21,8 @@ struct Weapon {
     float twoHandsOnly = 0.0f;  // 1 = zawsze oburącz: karabin, strzelba, a z białych kilof, łopata i młot
     Vector3 offHand{0, 0, 0};   // gdzie trzyma druga dłoń (bez wpisu: liczone z modelu)
     bool hasOffHand = false;
+    float shock = 0.0f;         // cecha: poraża prądem, % szans przy każdym trafieniu (Player::TryShock)
+    float enemyOnly = 0.0f;     // 1 = broń przeciwnika, gracz jej nie dostaje
     // Biała broń dwuręczna: blok bronią trzymaną w jednej ręce jej nie zatrzymuje
     bool IsHeavy() const { return !firearm && twoHandsOnly > 0.0f; }
     Model model{};
@@ -54,7 +56,7 @@ public:
     int Count() const { return (int)list_.size(); }
     const Weapon* Get(int i) const { return (i >= 0 && i < Count()) ? list_[i].get() : nullptr; }
     const Weapon* Find(const std::string& id) const;  // brak takiej -> pierwsza z listy (z ostrzeżeniem)
-    const Weapon* Next(const Weapon* current) const;  // następna na liście, po ostatniej pierwsza
+    const Weapon* Next(const Weapon* current) const;  // następna na liście, po ostatniej pierwsza; bez broni samych przeciwników
 
 private:
     std::vector<std::unique_ptr<Weapon>> list_;       // wskaźniki są stałe - postacie je trzymają

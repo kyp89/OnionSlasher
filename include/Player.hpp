@@ -12,6 +12,7 @@
 #include "GunRules.hpp"
 #include "PressRules.hpp"
 #include "RangedRules.hpp"
+#include "ShockRules.hpp"
 #include "SpringBones.hpp"
 #include "Weapons.hpp"
 
@@ -43,6 +44,8 @@ class ThirdPersonCamera;
 //  - apteczka z zapasu: zastrzyk lewą ręką w udo (StartHeal), pozę też liczy gra. Leczy dopiero na końcu, a
 //    obrona, atak, skok i trafienie przerywają go bez straty apteczki
 //  - ogłuszona na dłużej (sparowany cios, przełamany blok) kiwa się i ma gwiazdki wokół głowy, patrz DazeStars.hpp
+//  - porażona prądem stoi, drga i ma wokół siebie łuki, a stamina spada jej do zera (Shock, ShockArcs.hpp). Poraża
+//    broń z cechą "porazenie" w bronie.ini
 //  - luźne elementy (bandana, włosy) poruszają się sprężynami, patrz SpringBones.hpp
 //  - po odrodzeniu postać wyłania się spod ziemi (appearTime), w tym czasie nie działa i jest nietykalna
 class Player {
@@ -54,6 +57,7 @@ public:
     float baseAttackSpeed = 1.0f;   // tempo ciosów, wypadu i kopnięcia, mnoży się z tempem broni
     float moveSpeedBuff   = 1.0f;   // 1 = bez zmian, 1.25 = o 25% szybciej
     float attackSpeedBuff = 1.0f;
+    float staminaPace = 1.0f;       // tyle razy szybciej odpoczywa; agresywniejszy przeciwnik musi mieć siłę na więcej ciosów
     float oneHandAttackSpeedBuff = 1.0f;  // dodatkowo, tylko ciosy i wypad białą bronią trzymaną w jednej ręce
     float modelScale  = 0.25f;  // model z Blendera ma ~7.8 j. wysokości -> ~2 m w grze
     float walkSpeed   = 0.75f;  // m/s (przód), przed pomnożeniem przez MoveSpeedScale()
@@ -78,7 +82,7 @@ public:
     float kickPushWeak = 1.1f;  // m, kopnięcie bez staminy (bez obrażeń)
     float maxHp       = 10.0f;
     static constexpr float HP_SHOWN = 10.0f;  // na ekranie życie jest 10 razy większe: maxHp 10 = 100 punktów
-    float healTime    = 2.0f;   // s, zastrzyk z apteczki
+    float healTime    = 1.3f;   // s, zastrzyk z apteczki
     float healSpeedBuff = 1.0f; // mnożnik tempa zastrzyku (2 = dwa razy szybciej), miejsce na przyszłe bonusy
     float damageBuff  = 1.0f;   // mnożnik obrażeń ciosów i strzałów (umiejętności gracza)
     float hitRadius   = 0.6f;   // "beczka" trafienia (m)
@@ -150,6 +154,9 @@ public:
     // Broń należy do WeaponList (postać jej nie zwalnia). false = nie teraz (w trakcie ciosu, martwy)
     bool SetWeapon(const Weapon* weapon);
     const Weapon* CurrentWeapon() const { return weapon_; }
+    // Dodatkowy ubiór na gotowym modelu (czapka, plecak): rusza się razem z tułowiem. nullptr = bez niego.
+    // Model należy do tego, kto go wczytał, wymiary w jednostkach modeli postaci
+    void SetGear(const Model* gear) { gear_ = gear; }
 
     void Update(const InputState& in, const ThirdPersonCamera& cam, float dt);
     void Draw() const;
@@ -163,6 +170,8 @@ public:
     // Po zmianie ustawień (plik ustawienia.ini). reset = pełne życie i stamina
     void OnSettingsChanged(bool reset);
     void Heal(float amount);
+    // Podnosi życie najwyżej do tej części maks. życia. false = ma tyle albo więcej, nic się nie zmienia
+    bool HealUpTo(float part) { const float missing = maxHp * std::fmin(part, 1.0f) - hp_; if (!alive_ || missing <= 0.0f) return false; Heal(missing); return true; }
 
     // --- apteczki ---
     int MedkitCount() const { return medkits_; }
@@ -202,7 +211,7 @@ public:
     bool EmptyThisFrame() const { return emptyClick_; }  // spust przy pustym magazynku; przeładowuje gracz, nie gra
     Vector3 MuzzleWorld() const;
     Vector3 BarrelDirection() const;  // dokąd patrzy lufa
-    bool IsTargetable() const { return alive_ && appear_ <= 0.0f; }
+    bool IsTargetable() const { return alive_ && appear_ <= 0.0f && !downed_; }
 
     // --- ataki dystansowe (przeciwnicy, wybiera je EnemyPool) ---
     // Doskok: przysiad z bronią nad głową, skok i cios przy lądowaniu. false = nie teraz albo za mało staminy
@@ -214,8 +223,14 @@ public:
     // again: następny rzut z serii, zaczyna się, zanim ręka opadnie po poprzednim
     bool StartThrow(const RangedRules& rules, bool again = false);
     bool IsThrowing() const { return throwTime_ >= 0.0f; }
-    bool HoldsBottle() const { return IsThrowing() && throwTime_ < throwWindup_ && alive_; }
-    bool ThrewThisFrame() const { return threw_; }
+    bool HoldsBottle() const { return IsThrowing() && !casting_ && throwTime_ < throwWindup_ && alive_; }
+    bool ThrewThisFrame() const { return threw_ && !casting_; }
+    // Piorun: broń w prawej ręce idzie w górę i wskazuje cel. Poza tym jak rzut, tylko nic nie wylatuje z dłoni
+    // quiet: bez okrzyku ostrzegawczego (leczenie Sanitariusza)
+    bool StartCast(float windup, bool again, bool quiet = false);
+    bool IsCasting() const { return IsThrowing() && casting_; }
+    bool CastThisFrame() const { return threw_ && casting_; }
+    float CastProgress() const { return IsCasting() ? std::fmin(throwTime_ / std::fmax(throwWindup_, 0.05f), 1.0f) : 0.0f; }
     Matrix ThrowHandWorld() const;  // butelka w dłoni: chwyt za szyjkę w (0,0,0), dno w stronę +Y
     // Odepchnięcie napierającego gracza lewą ręką. Trafienia i krótkie ogłuszenie go nie przerywają, kopnięcie tak.
     // false = nie teraz (własny cios, unik, długie ogłuszenie po paradzie albo przełamaniu bloku)
@@ -226,6 +241,10 @@ public:
     // --- ataki bossów (Boss.cpp) ---
     // Cios z góry w podanym tempie; może przerwać końcówkę poprzedniego
     bool StartChop(float speed, float damage);
+    // Płaski cios z boku, z lewej albo z prawej strony bossa; tak samo może przerwać końcówkę poprzedniego
+    // dash: m, najdłuższy doskok w trakcie zamachu, w stronę celu z AimDash (0 = cios w miejscu)
+    bool StartSlash(bool fromLeft, float speed, float damage, float dash = 0.0f);
+    void AimDash(Vector3 target);  // działa do początku doskoku, potem kierunek i długość są stałe, więc da się z niego zejść
     bool StrikeLanded() const { return attacking_ && atkTime_ > atk_.hitEnd + 0.05f; }  // ostrze już opadło, następny cios może się zacząć
     // Bączek: obroty z bronią na długość rąk. Każdy obrót to osobny zamach. Kierunek marszu daje SteerSpin
     bool StartSpin(const BossRules& rules, float seconds);
@@ -234,6 +253,23 @@ public:
     bool IsSpinning() const { return attacking_ && atk_.anim == Spin; }
     // Nieugięty: trafienia nadal zabierają życie, ale nie przerywają ruchu (atak specjalny bossa). Parada przerywa
     void SetPoise(bool on) { poise_ = on; }
+    // Boss z kilkoma fazami: zamiast zginąć zatrzymuje się na zerze i jest nietykalny, aż StandUp da mu życie następnej
+    bool lastBreath = false;
+    bool IsDowned() const { return downed_; }
+    void Recharge(float hp) { if (downed_) hp_ = hp; }
+    void StandUp() { downed_ = false; hp_ = maxHp; stamina_ = maxStamina; exhausted_ = false; }
+    // Punkt modelu z pozy spoczynkowej (układ gry: przód +Z, lewa ręka +X), który rusza się razem z tułowiem
+    Vector3 BodyPointWorld(Vector3 point) const;
+
+    // --- porażenie prądem ---
+    bool shockReady = true;    // false: porażanie wyłączone (uszkodzona torba bossa)
+    float ShockChance() const { return weapon_ && shockReady ? weapon_->shock : 0.0f; }  // %, cecha broni
+    // Losuje porażenie po trafieniu, które zadało obrażenia. true = porażony
+    bool TryShock(Player& target, const ShockRules& rules) const;
+    bool Shock(const ShockRules& rules);  // na pewno; false = dopiero co był porażony
+    bool IsShocked() const { return shock_ > 0.0f && alive_; }
+    float ShockLeft() const { return shock_; }
+    float ShockProgress() const { return shockTime_ > 0.0f ? shock_ / shockTime_ : 0.0f; }  // 1 -> 0
 
     // Cios, którego nie zatrzyma blok ani parada jedną ręką: broń dwuręczna i doskok
     bool StrikePierces() const { return IsHeavy() || (IsLeaping() && leapPierces_); }
@@ -354,6 +390,7 @@ private:
 
     Model model_{};
     const Weapon* weapon_ = nullptr;
+    const Model* gear_ = nullptr;
     Matrix weaponXf_ = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // układ broni -> przestrzeń modelu (bieżąca poza)
     ModelAnimation* rawAnims_ = nullptr;
     int rawAnimCount_ = 0;
@@ -508,6 +545,8 @@ private:
 
     // bossowie
     float strikeSpeed_ = 1.0f, strikeDamage_ = 1.0f;  // mnożniki bieżącego ciosu
+    float dashMax_ = 0.0f, dashLength_ = 0.0f, dashYaw_ = 0.0f;  // doskok w ciosie z boku
+    bool dashing_ = false;          // prędkość ustala doskok, a nie chód
     bool poise_ = false;
     bool ResistsStun() const { return poise_ || (stunChanceTaken < 1.0f && (float)GetRandomValue(0, 9999) >= stunChanceTaken * 10000.0f); }
     float spinWindup_ = 0.7f, spinEnd_ = 6.0f;        // s: koniec zamachu i całego bączka
@@ -518,6 +557,7 @@ private:
     Hold SpinHold() const;
 
     // rzut butelką
+    bool casting_ = false;          // to piorun (StartCast), a nie rzut
     bool throwAgain_ = false;       // kolejny rzut z serii: ręka wraca z wyprostu, a nie z boku
     float throwTime_ = -1.0f;       // s od początku zamachu, -1 = nie rzuca
     float throwWindup_ = 0.6f;
@@ -525,6 +565,7 @@ private:
     bool threw_ = false;
     void UpdateThrow(float dt);
     void ApplyThrowPose(float dt);
+    void ApplyCastPose(float k, float w);
 
     // odepchnięcie
     float shoveTime_ = -1.0f;       // s od początku zamachu, -1 = nie odpycha
@@ -563,6 +604,14 @@ private:
     float stun_ = 0.0f;   // s, ogłuszenie po trafieniu / odbiciu
     float recoil_ = 0.0f; // s, odbicie własnego ciosu od bloku (defenseFirst): można blokować i unikać, ale nie atakować
     float flash_ = 0.0f;  // s, czerwony błysk
+    bool downed_ = false; // boss między fazami
+    HitResult Fall();     // życie spadło do zera: śmierć albo koniec fazy
+
+    // porażenie
+    float shock_ = 0.0f, shockTime_ = 0.0f;  // s do końca i całe
+    float shockRest_ = 0.0f;                 // s odporności po nim
+    float shockW_ = 0.0f, shockClock_ = 0.0f;
+    void ApplyShockPose(float dt);
 
     // długie ogłuszenie: gwiazdki i kiwanie się
     bool dazed_ = false;

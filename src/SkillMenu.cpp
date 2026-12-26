@@ -233,6 +233,7 @@ void DrawPanel(const SkillTree& t, const SkillNode& selected)
     y += 6;
     const State state = t.StateOf(selected);
     if (selected.IsHub() && t.PendingPath(selected.segment) >= 0) icons::Draw(s.modAvailable, x, y, 16, menu::ACCENT);
+    else if (selected.IsHub() && state == State::NoPoints) icons::Draw(s.modNoPoints, x, y, 16, ORANGE);
     else icons::Draw(Describe(t, state), x, y, 18, state == State::Available ? menu::ACCENT : state == State::Taken ? COLORS[(int)Skill::Health] : ORANGE);
 
     const Rectangle b = CloseButton();
@@ -278,6 +279,7 @@ void DrawAsk(int answer)
 // Wybór modyfikatora nad drzewkiem: dwie karty jednej ścieżki. segment < 0 = okna nie ma
 struct ModChoice {
     int segment = -1, path = 0, selected = 0;
+    float wait = 0.0f;  // s bez reakcji: podwójne wciśnięcie przy kupowaniu niczego tu nie wybierze
     bool IsOpen() const { return segment >= 0; }
     // Pokazuje pierwszą ścieżkę segmentu, z której trzeba jeszcze wybrać, albo zamyka okno
     void Open(const SkillTree& t, int s)
@@ -285,6 +287,7 @@ struct ModChoice {
         path = t.PendingPath(s);
         segment = path >= 0 ? s : -1;
         selected = 0;
+        wait = 0.3f;
     }
 };
 
@@ -386,6 +389,7 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onAccept, const 
             continue;
         }
 
+        if (choice.IsOpen() && choice.wait > 0.0f) { choice.wait -= dt; continue; }
         if (choice.IsOpen()) {
             const Rectangle cards[MOD_COUNT] = {ModCard(0), ModCard(1)};
             if (menu::UpdateSelection(choice.selected, cards, MOD_COUNT)) {
@@ -428,8 +432,8 @@ bool RunSkillMenu(SkillTree& tree, const std::function<void()>& onAccept, const 
             choice.Open(tree, selected.segment);
             audio::Play("menu_ok");
             sound = false;
-        } else if (keys.confirm && tree.Points() <= 0) {
-            stay = false;  // punkty wydane: ten sam przycisk wraca do gry
+        } else if (keys.confirm && tree.Points() <= 0 && !(selected.IsHub() && tree.StateOf(selected) == State::NoPoints)) {
+            stay = false;  // punkty wydane: ten sam przycisk wraca do gry, ale nie z węzła, na który brakuje punktu
         }
         if (keys.back || keys.start || IsKeyPressed(KEY_K) || (click && overClose)) stay = false;
         if (!stay && changed) {

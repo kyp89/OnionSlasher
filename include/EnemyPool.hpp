@@ -23,6 +23,24 @@ public:
     // Bossowie z bossowie.ini, wszystkich map. Bez modelu albo broni boss jest pomijany
     void LoadBosses(const std::vector<BossDef>& defs, const WeaponList& weapons, Shader shader);
 
+    // --- przeszkadzajki: Sanitariusz i Rzucacz butelek (Support.hpp) ---
+    // looks: gotowe modele, najwyżej tylu naraz ich będzie. Rolę, czapkę i broń dostają przy każdym pojawieniu się
+    bool LoadSupport(const std::vector<std::string>& looks, const std::string& medicGear, const std::string& throwerGear,
+                     const Weapon* medicWeapon, const Weapon* throwerWeapon, Shader shader);
+    void SetSupport(const SupportRules& rules);
+    const SupportRules& Support() const { return support_; }
+    void SetPlayerCanShoot(bool can) { playerCanShoot_ = can; }  // bez amunicji Rzucacz podchodzi walczyć
+    void SummonSupport(Vector3 playerPos);               // testowanie: ta walka od nowa, jak po drugim mini bossie
+    std::vector<SupportBrain::Healed> TakeHeals() { std::vector<SupportBrain::Healed> h; h.swap(heals_); return h; }
+    // Liczby butelki, którą rzuca przeciwnik i
+    RangedRules BottleRules(int i) const { return active_[i]->SupportRole() == Role::Thrower ? SupportBrain::BottleRules(support_) : ranged_; }
+
+    // --- presja: rośnie z każdym pokonanym mini bossem (PressureRules.hpp) ---
+    void SetPressureRules(const PressureRules& rules) { pressure_ = rules; }
+    int Pressure() const;                                // 0 = jak na początku gry
+    void CyclePressure();                                // testowanie: o poziom wyżej, po najwyższym od zera
+    bool PressureForced() const { return forcedPressure_ >= 0; }
+
     // --- portal i arena bossa ---
     enum class Gate { None, ToArena, Back };
     Gate OpenGate() const { return gate_; }              // portal, w który gracz może teraz wejść
@@ -30,6 +48,11 @@ public:
     void EnterArena(const GameMap* arena, Vector3 playerPos);
     void LeaveArena(const GameMap* map, Vector3 playerPos);
     bool InArena() const { return inArena_; }
+    // Główny boss (glowny = 1): zaraz po mini bossie, jeśli gracz ma za sobą dość walk ([boss] glowny_po_walkach)
+    bool HasMainBoss() const { return MainBoss() != nullptr; }
+    bool TakeMainStart() { const bool s = mainStarted_; mainStarted_ = false; return s; }  // właśnie przyszedł: gracz odzyskuje siły
+    void SummonMainBoss() { SummonPortal(); mainNext_ = gate_ == Gate::ToArena && HasMainBoss(); }  // portal prosto do niego, bez mini bossa
+    int MainBeaten() const { return mainBeaten_; }
     void SummonPortal();                                 // testowanie: portal od razu, bez kończenia walki
     void OnPlayerRespawned();
     // Druga broń dla wyglądu z tego pliku .glb: przeciwnik losuje przy każdym pojawieniu się
@@ -45,7 +68,7 @@ public:
     void Restart(Vector3 playerPos) { lastTarget_ = playerPos; --fight_; --round_; NextPool(); }
 
     // Nowa gra: od pierwszej walki, licznik pokonanych od zera
-    void StartOver(Vector3 playerPos) { defeated_ = bossesBeaten_ = 0; fight_ = round_ = 1; Restart(playerPos); }
+    void StartOver(Vector3 playerPos) { defeated_ = bossesBeaten_ = mainBeaten_ = 0; mainNext_ = mainStarted_ = false; forcedPressure_ = -1; fight_ = round_ = 1; Restart(playerPos); }
 
     // Ustawienia z pliku. fightsPerExtra: co ile walk dodatkowy przeciwnik (0 = zawsze jeden)
     void SetRules(float fightsPerExtra, float maxAtOnce) { fightsPerExtra_ = (int)fightsPerExtra; maxAtOnce_ = (int)maxAtOnce; }
@@ -88,13 +111,32 @@ private:
     int defeated_ = 0;
     int fight_ = 0;
     int round_ = 0;
+    std::vector<std::unique_ptr<Dummy>> helpers_;  // przeszkadzajki
+    Model medicGear_{}, throwerGear_{};
+    const Weapon *medicWeapon_ = nullptr, *throwerWeapon_ = nullptr;
+    SupportRules support_;
+    bool playerCanShoot_ = true, supportTest_ = false;
+    std::vector<SupportBrain::Healed> heals_;
+    struct Pulse { Vector3 at; float t; bool ring; };  // krąg leczenia i krzyżyki nad wyleczonymi
+    std::vector<Pulse> pulses_;
+    int SupportCount() const;                   // ilu w tej walce
+    int Stage() const;                          // ile mini bossów gracz ma za sobą; na mapie bez areny liczą się walki
+    PressureRules pressure_;
+    int forcedPressure_ = -1;                   // CyclePressure
+    void UpdateSupport(const Player& target, float dt);
+    void DrawSupport() const;
     std::vector<std::unique_ptr<Dummy>> bosses_;
     std::string bossMap_;
     BossRules bossRules_;
     Gate gate_ = Gate::None;
     bool inArena_ = false;
     int bossesBeaten_ = 0;
-    Dummy* PickBoss() const;                    // losowy boss tej mapy, nullptr = nie ma
+    int mainBeaten_ = 0;                        // pokonani główni bossowie w tej grze
+    bool mainNext_ = false, mainStarted_ = false;
+    Dummy* PickBoss() const;                    // losowy mini boss tej mapy, nullptr = nie ma
+    Dummy* MainBoss() const;
+    bool MainDue() const { return bossRules_.mainAfter > 0.0f && (float)fight_ >= bossRules_.mainAfter * (float)(mainBeaten_ + 1); }
+    void StartMainBoss();
     void StartActive(const std::vector<Dummy*>& enemies);
     int fightsPerExtra_ = 3;
     int maxAtOnce_ = 6;
@@ -104,6 +146,7 @@ private:
     // Ataki dystansowe: jeden zegar dla całej puli, więc są rzadkie bez względu na liczbę przeciwników
     RangedRules ranged_;
     float rangedTimer_ = 0.0f;                  // s do następnego
+    float backOffTimer_ = 0.0f;                 // to samo bez wpływu agresji: wcześniej nikt nie odchodzi na odległość ataku
     float rangedWait_ = 0.0f;                   // s czekania na kogoś w dobrej odległości
     bool rangedSecond_ = false;                 // następny może zacząć, zanim poprzedni skończy
     void UpdateRanged(const Player& target, float dt);

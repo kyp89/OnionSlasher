@@ -8,6 +8,8 @@
 
 #include "Boss.hpp"
 #include "Player.hpp"
+#include "PressureRules.hpp"
+#include "Support.hpp"
 #include "ThirdPersonCamera.hpp"
 
 // Manekin z prostą sztuczną inteligencją.
@@ -32,10 +34,35 @@ public:
     // Mnożniki bossa na wartości z [przeciwnik] i [ai]. Zdejmuje się je przed wczytaniem ustawień, a zakłada po
     void SetBossStats(bool on, const BossRules& rules);
     void SetBossLevel(int beaten);  // ilu bossów gracz już pokonał w tej grze: każdy następny jest silniejszy
+    // Fazy głównego bossa. Między nimi stoi i jest nietykalny, a życie rośnie do pełna następnej
+    int Phase() const { return phase_; }                 // od 0
+    int PhaseCount() const { return isBoss_ && !boss_.phases.empty() ? (int)boss_.phases.size() : 1; }
+    bool TakePhaseEnd() { const bool e = phaseEnded_; phaseEnded_ = false; return e; }  // gracz właśnie zbił fazę (nie ostatnią)
+    // Torba: strzał w nią na jakiś czas wyłącza porażanie
+    bool BagIsTarget() const { return isBoss_ && boss_.bagRadius > 0.0f && !brain_.BagBroken() && Body().IsTargetable(); }
+    Vector3 BagWorld() const { return Body().BodyPointWorld(boss_.bag); }
+    float BagRadius() const { return boss_.bagRadius * Body().modelScale; }
+    void BreakBag();
     BossBrain& Brain() { return brain_; }
     const BossBrain& Brain() const { return brain_; }
 
+    // --- przeszkadzajka (Support.hpp): Sanitariusz albo Rzucacz na modelu zwykłego przeciwnika ---
+    // Rola, ubiór i broń na najbliższe pojawienie się. Woła się przed Spawn()
+    void SetRole(Role role, const Model* gear, const Weapon* weapon);
+    Role SupportRole() const { return role_; }
+    // Mnożniki życia i prędkości, tak jak SetBossStats: zdejmuje się je przed wczytaniem ustawień, a zakłada po
+    void SetSupportStats(bool on, const SupportRules& rules);
+    void Think(const SupportView& view, float dt);
+    const SupportBrain::Order& Orders() const { return order_; }
+    bool IsFighting() const { return order_.kind == SupportBrain::Order::Fight; }  // false = robi swoje i unika gracza
+    SupportBrain& Support() { return support_; }
+    const SupportBrain& Support() const { return support_; }
+
     // --- strojenie AI ---
+    float aggression = 1.0f;       // tyle razy częściej atakuje (przerwy między atakami biegną szybciej)
+    float Aggression() const;      // razem z mnożnikiem swojego typu i presją
+    void SetPressure(int level, const PressureRules& rules) { pressure_ = level; pressureRules_ = rules; }
+    bool IsPunishing() const { return punish_ > 0.0f; }  // rzuca się na zajętego gracza
     float engageDistance = 2.0f;   // poniżej tej odległości przestaje podchodzić (zasięg siekiery ~1.3 m)
     float tooCloseDistance = 1.7f; // poniżej - cofa się
     float runDistance = 7.0f;      // powyżej - biegnie
@@ -89,13 +116,14 @@ public:
     // Przez ten czas odchodzi od gracza na podaną odległość, zamiast atakować z bliska. Nadal się broni
     void BackOff(float seconds, float distance) { backOff_ = seconds; backOffDistance_ = distance; }
     bool IsBackingOff() const { return backOff_ > 0.0f; }
-    void Draw() const { Body().Draw(); }
+    void Draw() const;
     void DrawLabels(const Camera3D& cam, int defeated, bool testInfo = true) const;  // defeated: licznik pokonanych na etykiecie
 
     // --- skupienie (wywołuje logika walki) ---
     float OnPlayerAttack(int family, float strength = 1.0f);  // gracz wyprowadził cios w pobliżu; zwraca spadek
     float OnPlayerDefended();           // gracz zablokował / uniknął ciosu manekina; zwraca spadek
     float OnPlayerParried();            // gracz sparował cios manekina; zwraca spadek
+    float OnShot(float seconds);        // trafiony kulą; seconds: ile ognia był wart strzał. Tylko boss, zwraca spadek
     float Focus() const { return focus_; }
     float BlockBreakChance() const { return maxBlockBreak * (1.0f - focus_ / maxFocus); }
 
@@ -109,8 +137,23 @@ public:
     int Kills() const { return deaths_; }
 
 private:
+    int pressure_ = 0;
+    PressureRules pressureRules_;
+    float punish_ = 0.0f;           // s do końca zrywu
+    bool targetWasBusy_ = false;
+    float OwnAggression() const;    // bez presji
+    Role role_ = Role::Fighter;
+    SupportRules supportRules_;
+    SupportBrain support_;
+    SupportBrain::Order order_;
+    bool supportStats_ = false;
     bool isBoss_ = false, bossStats_ = false;
     int bossLevel_ = 0;
+    int phase_ = 0;
+    bool phaseEnded_ = false;
+    float recharge_ = -1.0f;                      // s od końca fazy, -1 = walczy
+    float plainHp_ = 10.0f;                       // życie z pliku, bez faz bossa
+    void SetPhase(int phase);
     BossDef boss_;
     BossRules bossRules_;
     BossBrain brain_;

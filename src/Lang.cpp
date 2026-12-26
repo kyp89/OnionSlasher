@@ -30,8 +30,8 @@ EM_JS(void, StoreLanguage, (int polish), {
 #define LINE3_EN "Mouse - camera, wheel - zoom, L - language, Esc - release mouse / menu, F1 - test info"
 #define LINE3_PL "Mysz - kamera, kolko - zoom, L - jezyk, Esc - zwolnij mysz / menu, F1 - testowanie"
 #else
-#define LINE3_EN "Mouse - camera, wheel - zoom, TAB - cursor, L - language, Esc - menu, F1 - test info (B - boss portal), F5 - reload .ini"
-#define LINE3_PL "Mysz - kamera, kolko - zoom, TAB - kursor, L - jezyk, Esc - menu, F1 - testowanie (B - portal), F5 - wczytaj .ini"
+#define LINE3_EN "Mouse - camera, wheel - zoom, TAB - cursor, L - language, Esc - menu, F1 - test info (B - boss portal, G - main boss, V - medics and throwers, P - pressure), F5 - reload .ini"
+#define LINE3_PL "Mysz - kamera, kolko - zoom, TAB - kursor, L - jezyk, Esc - menu, F1 - testowanie (B - portal, G - glowny boss, V - przeszkadzajki, P - presja), F5 - wczytaj .ini"
 #endif
 
 namespace {
@@ -54,6 +54,7 @@ const Strings ENGLISH = {
     "DEFEATED - respawning...",
     "stamina",
     "exhausted",
+    "Enemy pressure: %d%s",
     "Dummy focus: %d   (guard break chance: %d%%)",
     "weapon: %s",
     "%s, %s, accuracy %.0f%%",
@@ -84,7 +85,7 @@ const Strings ENGLISH = {
     "MISS!",
     "-%d focus",
     "+%d HP",
-    "Health restored",
+    "Health up to %d%%",
     "Full health",
     "Medkit %d/%d",
     "You can carry only %d medkits",
@@ -92,8 +93,19 @@ const Strings ENGLISH = {
     "Injecting...",
     "H / {dpad_down}",
     "DUMMY   defeated: %d",
+    "MEDIC",
+    "BOTTLE THROWER",
+    "+%d",
     "Portal: boss fight",
     "Portal: way back",
+    "ELECTROCUTED!",
+    "Electrocuted  %.1f s",
+    "BAG HIT! No electrocution",
+    "%s: %.0f%% chance to electrocute on hit",
+    "Bag damaged: no electrocution for %.0f s",
+    "phase %d / %d",
+    "+1 medkit",
+    "Health, ammo and medkits restored",
 
     "Marked in the combat log",
     "Combat log is off (rejestr_walki)",
@@ -163,6 +175,7 @@ const Strings ENGLISH = {
     "now %s",
     "Arrows / {dpad} and Enter / {cross} - choose, Esc / {circle} - later",
     "Enter / {cross} / click - choose a modifier",
+    "No point for the modifier node",
     "STUNNED!",
 };
 
@@ -184,6 +197,7 @@ const Strings POLISH = {
     "POKONANY - odrodzenie...",
     "stamina",
     "wycienczenie",
+    "Presja przeciwnikow: %d%s",
     "Skupienie manekina: %d   (szansa przelamania bloku: %d%%)",
     "bron: %s",
     "%s, %s, celnosc %.0f%%",
@@ -214,7 +228,7 @@ const Strings POLISH = {
     "PUDLO!",
     "-%d skupienia",
     "+%d zycia",
-    "Zycie odnowione",
+    "Zycie do %d%%",
     "Pelne zycie",
     "Apteczka %d/%d",
     "Masz juz komplet apteczek (%d)",
@@ -222,8 +236,19 @@ const Strings POLISH = {
     "Zastrzyk...",
     "H / {dpad_down}",
     "MANEKIN   zabity: %d",
+    "SANITARIUSZ",
+    "RZUCACZ",
+    "+%d",
     "Portal: walka z bossem",
     "Portal: powrot",
+    "PORAZONY!",
+    "Porazenie  %.1f s",
+    "TORBA TRAFIONA! Nie poraza",
+    "%s: %.0f%% szans na porazenie przy trafieniu",
+    "Torba uszkodzona: nie poraza jeszcze %.0f s",
+    "faza %d / %d",
+    "+1 apteczka",
+    "Zycie, amunicja i apteczki odnowione",
 
     "Zaznaczono w rejestrze walki",
     "Rejestr walki jest wylaczony (rejestr_walki)",
@@ -293,6 +318,7 @@ const Strings POLISH = {
     "teraz %s",
     "Strzalki / {dpad} i Enter / {cross} - wybor, Esc / {circle} - pozniej",
     "Enter / {cross} / klik - wybierz modyfikator",
+    "Brak punktu na wezel z modyfikatorem",
     "OGLUSZONY!",
 };
 

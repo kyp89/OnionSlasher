@@ -23,6 +23,7 @@ Cebula z mieczem kontra dynia-gangster z kijem baseballowym (C++ / raylib 6.2). 
 | `burak_zly.glb` | przeciwnik (wariant): zły burak bez koszulki, z łomem |
 | `burak_okularnik.glb` | przeciwnik (wariant): brzuchaty burak w kwadratowych okularach, z saperką |
 | `burak_zaspany.glb` | przeciwnik (wariant): zaspany burak z brzuchem, z mieczem |
+| `przeszkadzajka_sanitariusz.glb`, `przeszkadzajka_rzucacz.glb` | czapka i plecak Sanitariusza, kaszkiet i skrzynka Rzucacza; gra zakłada je na zwykłego buraka |
 | `butelka.glb` | butelka, którą rzucają przeciwnicy |
 | `apteczka.glb` | apteczka z pokonanego przeciwnika |
 | `strzykawka.glb` | strzykawka w dłoni przy użyciu apteczki |
@@ -71,9 +72,12 @@ Wszystkie postacie mają ten sam szkielet i animacje co burak. Broń jest przypi
 | Menu: ustawienia, sterowanie, gra od nowa, powrót do menu, wyjście | Esc | Options / Start |
 | Informacje do testowania (pokaż / ukryj) | F1 | – |
 | Portal na arenę bossa od razu (po włączeniu F1) | B | – |
+| Portal prosto do głównego bossa (po włączeniu F1) | G | – |
+| Ta walka od nowa, z Sanitariuszami i Rzucaczami (po włączeniu F1) | V | – |
+| Poziom presji przeciwników wyżej, po najwyższym od zera (po włączeniu F1) | P | – |
 | Znacznik w rejestrze walki | F2 (Windows) | – |
 
-Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, Czarnych Górali, mundur harcerski ZHR, strażaka OSP: współczesnego lub z czasów Stara 25, albo galowy w dwóch wersjach (u bohaterki w czterech); bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
+Na starcie gra pyta o język (polski / angielski). Potem wybierasz postać: bohatera albo bohaterkę (lewo / prawo, 1–2, mysz lub pad). Góra / dół albo strzałki w polu postaci zmieniają jej strój (zwykły, świąteczny, budowlańca, górnika: galowy lub roboczy, Czarnych Górali, mundur harcerski ZHR, strażaka OSP: współczesnego lub z czasów Stara 25, albo galowy w dwóch wersjach (u bohaterki w czterech); bohaterka ma dwa świąteczne, z długą i z krótką sukienką). Stroje różnią się tylko wyglądem. Na następnym ekranie wybierasz mapę: kopalnię, arenę z głównym bossem, ulicę albo zieloną arenę (Backspace albo Kółko / B wraca do postaci). Wszystkie wybory są zapamiętywane. Ustawienia otwiera tam przycisk w rogu, Esc albo Trójkąt / Y.
 
 W menu w trakcie gry (Esc) „Zacznij od nowa” zaczyna od pierwszej walki tą samą postacią, na tej samej mapie, a „Powrót do menu” kończy rozgrywkę i wraca do wyboru postaci. Jedna rozgrywka to funkcja `Play` w `src/main.cpp`: jej stan to zmienne lokalne, więc nowe zmienne same się zerują.
 
@@ -125,7 +129,7 @@ Runda to pokonanie całej puli przeciwników. Każda daje punkt umiejętności i
 - Razem ze staminą rośnie jej odnawianie, więc pełny pasek wraca tak samo długo.
 - Śmierć nie zabiera umiejętności. Zaczynają się od zera po „Zacznij od nowa” i „Powrót do menu”.
 
-**Modyfikatory** (arkusz Modyfikatory w `notes/OnionSlasher.xlsx`). Kupiony węzeł daje wybór jednego z dwóch modyfikatorów z każdej pełnej ścieżki swojego segmentu, bez dodatkowych punktów. Ścieżkę można też zapełnić po kupieniu węzła. Odłożony wybór czeka, a węzeł pulsuje. Poziom (1-5) to liczba wyborów danego modyfikatora, liczy się wartość najwyższego poziomu, a różne modyfikatory działają razem.
+**Modyfikatory** (arkusz Modyfikatory w `notes/OnionSlasher.xlsx`). Kupiony węzeł daje wybór jednego z dwóch modyfikatorów z każdej pełnej ścieżki swojego segmentu, bez dodatkowych punktów. Ścieżkę można też zapełnić po kupieniu węzła. Odłożony wybór czeka, a węzeł pulsuje. Pełne ścieżki bez punktu na węzeł jeszcze nic nie dają: okno wtedy mówi, czego brakuje. Poziom (1-5) to liczba wyborów danego modyfikatora, liczy się wartość najwyższego poziomu, a różne modyfikatory działają razem.
 
 | Ścieżka | Modyfikator 1, na poziom | Modyfikator 2, na poziom |
 | --- | --- | --- |
@@ -140,9 +144,9 @@ Liczby, długość ścieżki i liczba segmentów: sekcja `[umiejetnosci]`. Kod: 
 
 ### Życie i apteczki
 
-Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szansą 30% upuszcza apteczkę, która znika po 15 s. Podnosi się ją, wchodząc na nią, najwyżej 3 naraz. Leczy dopiero po użyciu: H / krzyżak w dół zaczyna dwusekundowy zastrzyk w udo, a na jego końcu wraca 40% maks. życia. Postać idzie wtedy wolno. Trafienie, blok, unik, skok i atak przerywają zastrzyk, a apteczka zostaje. Po rundzie (cała pula pokonana) życie odnawia się do pełna.
+Pokonany przeciwnik nie leczy już gracza i nie zwiększa maks. życia. Z szansą 30% upuszcza apteczkę, która znika po 15 s. Podnosi się ją, wchodząc na nią, najwyżej 3 naraz. Leczy dopiero po użyciu: H / krzyżak w dół zaczyna zastrzyk w udo, który trwa 1,3 s, a na jego końcu wraca 40% maks. życia. Postać idzie wtedy wolno. Trafienie, blok, unik, skok i atak przerywają zastrzyk, a apteczka zostaje. Po rundzie (cała pula albo boss pokonany) życie wraca najwyżej do 50%: gracz, który ma więcej, zostaje z tym, co ma. Dostaje też jedną apteczkę, ale tylko wtedy, gdy nie ma żadnej. Po mini bossie życie i apteczki wracają do pełna.
 
-- Liczby: `apteczka_*` i `runda_leczenie` w `[gra]`. Zastrzyk trwa `apteczka_uzycie` / `apteczka_tempo` sekund. Przyszły bonus powinien mnożyć `Player::healSpeedBuff` (w `SkillTree::Apply`, trzeba go też dopisać do `SkillTree::Base`).
+- Liczby: `apteczka_*`, `runda_zycie` i `runda_apteczki` w `[gra]`. Zastrzyk trwa `apteczka_uzycie` / `apteczka_tempo` sekund. Przyszły bonus powinien mnożyć `Player::healSpeedBuff` (w `SkillTree::Apply`, trzeba go też dopisać do `SkillTree::Base`).
 - Kod: `src/Medkits.cpp` (leżące), `Player::StartHeal` i `ApplyHealPose` (zastrzyk, pozę liczy gra). Modele: `assets/apteczka.glb`, `assets/strzykawka.glb`.
 
 ### Pierwszeństwo bloku i uniku
@@ -233,11 +237,31 @@ Gdy gracz bez przerwy atakuje z bliska tego samego przeciwnika, ten odpycha go r
 - Naraz odpycha jeden przeciwnik. Doskok po odepchnięciu nie kosztuje go staminy i nie czeka na zegar puli.
 - Liczby: `ustawienia.ini`, sekcja `[napieranie]` (`pewne_po = 0` wyłącza). Kod: `Dummy::TrackPress`, `EnemyPool::UpdateShove`, `Player::StartShove`, `PressRules.hpp`.
 
+### Sanitariusz i Rzucacz butelek
+
+Od pierwszego mini bossa w każdej zwykłej walce jest dodatkowo jeden z nich, a od drugiego losowo od jednego do trzech w dowolnej mieszance (np. dwóch Sanitariuszy i Rzucacz). Razem ze zwykłymi przeciwnikami jest ich najwyżej `max_przeciwnikow`. Na mapach bez areny przychodzą po tylu samo walkach (od 5. i od 9.). Na arenie z bossem ich nie ma. Mają podpis nad głową i krąg pod nogami, zielony albo pomarańczowy.
+
+- **Sanitariusz** co 4 s leczy o 12% życia wszystkich innych przeciwników w zielonym kręgu (6,5 m). Trafienie w czasie zamachu przerywa leczenie. Trzyma się blisko rannych, a daleko od gracza. Walczy, gdy gracz go dopadnie albo gdy zostali sami Sanitariusze. Ma 80% życia zwykłego przeciwnika.
+- **Rzucacz** staje 7–10 m od gracza, rzuca serię 3–5 butelek i biegnie w inne miejsce. Jest szybszy od biegnącego gracza, dopóki ten nie ma ulepszenia szybkości ruchu. Gdy graczowi skończą się naboje do wszystkich broni, sam podchodzi walczyć. Ma 60% życia zwykłego przeciwnika.
+- Agresja: `agresja` w `[ai]` skraca przerwy między atakami wszystkich przeciwników i przyspiesza ich odpoczynek. `agresja` w `[boss]`, `[sanitariusz]` i `[rzucacz]` mnoży ją dla jednego typu. 1 = normalnie.
+- Liczby są w `ustawienia.ini`, sekcje `[przeszkadzajki]`, `[sanitariusz]` i `[rzucacz]`, a ich broń do obrony (`strzykawka`, `butelka`) w `bronie.ini`. Kod: `src/Support.cpp` (co robią), `EnemyPool::SupportCount` (ilu przychodzi).
+
+### Presja po kolejnych bossach
+
+Każdy pokonany mini boss podnosi poziom presji o jeden, najwyżej do czwartego. Przed pierwszym bossem gra jest taka jak dotąd. Życie, obrażenia i tempo samych ciosów zwykłych przeciwników się nie zmieniają, więc zapowiedzi są tak samo czytelne. Na mapach bez areny poziom rośnie co tyle samo walk. Każdy poziom:
+
+- zwiększa agresję o 25% (krótsze przerwy, szybszy odpoczynek, częstsze butelki i doskoki),
+- sprawia, że przeciwnicy dobiegają bliżej, zamiast podchodzić krokiem,
+- daje 15% więcej szans na drugi atak z daleka zaraz po pierwszym,
+- daje każdemu przeciwnikowi 20% szans, że rzuci się na gracza, gdy ten się leczy, przeładowuje albo opadł z sił.
+
+Mini boss oprócz życia i obrażeń ma przy każdym następnym spotkaniu także o 25% większą agresję (`nastepny_agresja` w `[boss]`), czyli krótsze przerwy między atakami specjalnymi. Presja nie dotyczy głównego bossa ani leczenia Sanitariusza. Liczby: `[presja]` w `ustawienia.ini`. Pod F1 klawisz P przełącza poziom (gwiazdka = ustawiony ręcznie, do nowej gry). Kod: `EnemyPool::Pressure`, `Dummy::SetPressure`.
+
 ### Boss i jego arena
 
-Na mapie, która ma swoją arenę (na razie tylko kopalnia), po każdych czterech wygranych walkach zamiast następnej puli przeciwników pojawia się portal. Gra czeka, aż gracz sam w niego wejdzie. Napis z odległością pokazuje, gdzie jest, a gdy portal jest poza ekranem, strzałka przy brzegu mówi, w którą stronę się obrócić. Po pokonaniu bossa portal powrotny prowadzi z powrotem na mapę, do następnej zwykłej walki. Na arenę gracz wchodzi z pełnym zapasem apteczek. Wygrana z bossem odnawia życie i amunicję, ale nie daje punktu umiejętności i nie liczy się do liczby przeciwników. Gdy gracz zginie na arenie, wraca na jej początek (znów z apteczkami), a boss odzyskuje całe życie.
+Na mapie, która ma swoją arenę (na razie tylko kopalnia), po każdych czterech wygranych walkach zamiast następnej puli przeciwników pojawia się portal. Gra czeka, aż gracz sam w niego wejdzie. Napis z odległością pokazuje, gdzie jest, a gdy portal jest poza ekranem, strzałka przy brzegu mówi, w którą stronę się obrócić. Po pokonaniu bossa portal powrotny prowadzi z powrotem na mapę, do następnej zwykłej walki. Na arenę gracz wchodzi z pełnym zapasem apteczek. Wygrana z bossem działa jak każda runda (życie najwyżej do 50%, apteczka, amunicja), ale nie daje punktu umiejętności i nie liczy się do liczby przeciwników. Gdy gracz zginie na arenie, wraca na jej początek (znów z apteczkami), a boss odzyskuje całe życie.
 
-Boss kopalni to **Przodownik**, burak górnik z kilofem: 3x życie, tyle samo staminy i 1,5x skupienie zwykłego przeciwnika oraz o połowę mniejsza szansa na ogłuszenie. Każdy następny boss w tej samej grze ma o 30% więcej życia i o 15% większe obrażenia niż pierwszy raz (drugi +30%, trzeci +60%). Strzał z każdej broni palnej zabiera mu tylko promil życia i nie ogłusza. Bije zwykłymi ciosami jak każdy przeciwnik (gdy przychodzi na to pora, rezygnuje z obrony), a co kilka sekund używa jednego z trzech ataków specjalnych:
+Boss kopalni to **Przodownik**, burak górnik z kilofem: 3x życie, tyle samo staminy i 1,5x skupienie zwykłego przeciwnika oraz o połowę mniejsza szansa na ogłuszenie. Każdy następny boss w tej samej grze ma o 30% więcej życia i o 15% większe obrażenia niż pierwszy raz (drugi +30%, trzeci +60%). Strzał z każdej broni palnej zabiera mu tylko promil życia i nie ogłusza, ale odbiera mu skupienie: 25% na sekundę celnego ognia (`strzal_skupienie`, pistolet ok. 11% za trafienie, karabin 4%, strzelba do 27%). Bije zwykłymi ciosami jak każdy przeciwnik (gdy przychodzi na to pora, rezygnuje z obrony), a co kilka sekund używa jednego z trzech ataków specjalnych:
 
 - **Cegły:** 5-10 rzutów co 0,5 s, każdy celuje od nowa. Bieg w bok, unik i blok działają.
 - **Seria z góry:** 3-5 ciosów, każdy szybszy. Po uniku gracza doskakuje i powtarza cios. Kilof przebija blok jedną ręką, oburącz da się go zatrzymać.
@@ -247,10 +271,24 @@ Trafienia nie przerywają tych ataków, robi to tylko parada albo ogłuszenie z 
 
 Liczby są w `ustawienia.ini`, sekcja `[boss]` (F5 je wczytuje). Pod F1 klawisz B od razu otwiera portal.
 
-Nowy boss albo arena innej mapy nie wymaga zmian w kodzie, dopóki wystarczą te trzy ataki:
+Nowy boss albo arena innej mapy nie wymaga zmian w kodzie, dopóki wystarczą gotowe ataki (te trzy i ataki głównego bossa poniżej):
 
-1. Arena to zwykła mapa z dodatku do Blendera, wyeksportowana do `assets/mapy/<mapa>/arena` (START = gracz, WROG = boss). Nie widać jej na ekranie wyboru mapy.
-2. Boss to sekcja w `assets/bossowie.ini`: mapa, nazwa, model, broń, mnożniki i lista ataków. Gdy mapa ma ich kilku, gra losuje.
+1. Arena to zwykła mapa z dodatku do Blendera, wyeksportowana do `assets/mapy/<mapa>/arena` (START = gracz, WROG = boss). Na ekranie wyboru mapy jest tylko wtedy, gdy ma wpis `<mapa>/arena` w `mapy.ini`; wtedy od razu zaczyna się walka z głównym bossem.
+2. Boss to sekcja w `assets/bossowie.ini`: mapa, nazwa, model, broń, mnożniki i lista ataków. Gdy mapa ma ich kilku, gra losuje. Boss z `glowny = 1` się nie losuje, przychodzi na końcu.
+
+### Główny boss kopalni i porażenie
+
+**Elektryk** przychodzi na arenę zaraz po pokonanym Przodowniku, gdy gracz ma za sobą 20 walk (`glowny_po_walkach`): tyle punktów kosztuje droga do ostatniego węzła umiejętności bez odnóg. Zanim zacznie, gracz odzyskuje życie, amunicję i apteczki. Boss ma trzy fazy (300, 500 i 600 życia na ekranie), a po każdej wraca jedna apteczka. Między fazami przez 2,5 s się ładuje i jest nietykalny. Po śmierci gracza walka z nim zaczyna się od pierwszej fazy.
+
+Pozycja **Arena: Elektryk** w wyborze mapy zaczyna od razu od tej walki i daje 20 punktów umiejętności do rozdania.
+
+- **Porażenie:** cecha broni (`porazenie` w `bronie.ini`, kabel ma 20% szans przy każdym trafieniu, widać ją pod paskiem bossa). Porażony stoi i drga przez 2-3,3 s, traci całą staminę i jest wycieńczony. Trafienia porażenia nie skracają, a po nim przez 4 s nie da się porazić znowu. Sekcja `[porazenie]`.
+- **Pioruny:** 3-8, każdy uderza w miejsce zaznaczone na ziemi, każdy następny szybciej. Blok ich nie zatrzymuje, trzeba zejść albo zrobić unik. Rosnące pole porażenia zostawia w fazie 1 ostatni, w fazie 2 co drugi, w fazie 3 każdy.
+- **Cięcia:** doskok z ciosem z góry i trzy ciosy boczne, przed każdym poprawia kierunek.
+- **Gdy gracz napiera:** odpycha go i strzela piorunem (50% szans na pole) albo odskakuje dwa razy i zostawia pole tam, gdzie wylądował po pierwszym skoku.
+- **Torba** przy lewym biodrze to słaby punkt: strzał z celowania wyłącza porażanie na 10 s. Rzuca wtedy cegłami, a napierającego gracza odpycha i skacze za nim.
+
+Liczby: `[boss]` w `ustawienia.ini`, fazy, torba i lista ataków w `bossowie.ini`. Kod: `Boss.cpp` (ataki), `Lightning.cpp` (pioruny i pola), `Player::Shock`, `EnemyPool::StartMainBoss`.
 
 ### Broń palna
 

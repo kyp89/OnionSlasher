@@ -66,6 +66,7 @@ public:
 
     int Points() const { return points_; }
     void AddPoints(int count) { points_ += count; }
+    int PointsToEnd() const { return segments_ * (levels_ + hubCost_); }  // tyle kosztuje najkrótsza droga do ostatniego węzła, razem z nim
 
     enum class State { Taken, Available, NoPoints, NeedsPrevious, NeedsPath, NeedsHub };
     State StateOf(const SkillNode& node) const;

@@ -44,6 +44,7 @@ add_executable(OnionSlasher
     src/Lang.cpp
     src/LanguageMenu.cpp
     src/MapMenu.cpp
+    src/Lightning.cpp
     src/Medkits.cpp
     src/MenuUi.cpp
     src/Music.cpp
@@ -55,6 +56,7 @@ add_executable(OnionSlasher
     src/SettingsMenu.cpp
     src/Shooting.cpp
     src/SkillMenu.cpp
+    src/Support.cpp
     src/Skills.cpp
     src/SpringBones.cpp
     src/ThirdPersonCamera.cpp

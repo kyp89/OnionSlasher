@@ -2,6 +2,7 @@
 
 #include "DazeStars.hpp"
 #include "GameInput.hpp"
+#include "ShockArcs.hpp"
 #include "ThirdPersonCamera.hpp"
 #include "ToonShader.hpp"
 
@@ -26,6 +27,8 @@ constexpr float kDodgeMoveStart = B(2), kDodgeMoveEnd = B(9);
 constexpr float kRollMoveEnd = B(14);     // potem postać już stoi na nogach i można nią ruszyć
 // Wypad i kopnięcie: kiedy postać się przesuwa (czas animacji) i jak szybko wchodzi w pozę
 constexpr float kLungeMoveStart = B(3), kLungeMoveEnd = B(8);
+constexpr float kDashStart = B(2.5f), kDashEnd = B(7.5f);  // doskok w ciosie z boku bossa: kończy się, gdy ostrze zaczyna trafiać
+constexpr float kDashShort = 1.6f;         // m przed celem, tam się zatrzymuje
 constexpr float kLungeCommit = B(8.5f);    // do tej chwili kolejny unik w przód czeka, aż pchnięcie dojdzie do celu
 constexpr float kKickMoveStart = B(1), kKickMoveEnd = B(6);
 constexpr float kKickStep = 0.5f;         // m, krok w stronę przeciwnika
@@ -274,7 +277,7 @@ void Player::UpdateLocomotion(const InputState& in, const ThirdPersonCamera& cam
     sprinting_ = in.run && inputMag > 0.1f && !attacking_ && !blocking_ && !aiming_ && !IsHealing();
 
     const bool rollMove = rolling_ && rollTime_ < kRollMoveEnd;  // prędkość i obrót ustala przewrót
-    if (!dodging_ && !rollMove && !IsSpecial()) {
+    if (!dodging_ && !rollMove && !IsSpecial() && !dashing_) {
         float maxSpeed;
         if (sprinting_) {
             maxSpeed = runSpeed;
@@ -567,6 +570,8 @@ void Player::StartAttack(const AttackInfo& info)
     comboQueued_ = false;
     swingHeard_ = false;
     strikeSpeed_ = strikeDamage_ = 1.0f;
+    dashMax_ = dashLength_ = 0.0f;
+    dashing_ = false;
     if (!attacking_) atkFadeIn_ = 0.0f;
     attacking_ = true;
     ++swingId_;
@@ -792,7 +797,7 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
         }
     }
 
-    if (!attacking_) return;
+    if (!attacking_) { dashing_ = false; return; }
 
     const float prev = atkTime_;
     atkTime_ += dt * AttackSpeed();
@@ -823,6 +828,15 @@ void Player::UpdateAttack(const InputState& in, const ThirdPersonCamera& cam, fl
         velocity_.x = std::sin(specialYaw_) * v;
         velocity_.z = std::cos(specialYaw_) * v;
         if (grounded_) position_.y = std::fmax(0.0f, position_.y - 1.5f * dt);  // reszta doskoku z uniku
+    } else if (dashMax_ > 0.0f && atkTime_ > kDashStart && prev < kDashEnd) {
+        const float part = dt > 0.0f ? (std::fmin(atkTime_, kDashEnd) - std::fmax(prev, kDashStart)) / dt : 0.0f;
+        const float v = dashLength_ / (kDashEnd - kDashStart) * part;
+        velocity_.x = std::sin(dashYaw_) * v;
+        velocity_.z = std::cos(dashYaw_) * v;
+        dashing_ = true;
+    } else if (dashing_) {
+        velocity_.x = velocity_.z = 0.0f;
+        dashing_ = false;
     }
 
     if (comboQueued_ && atkTime_ >= atk_.cancelTime) {
@@ -943,7 +957,7 @@ void Player::Exhaust()
 // Słaby cios nic nie kosztuje, więc niczego nie wstrzymuje: klikanie w tłumie nie przedłuża wycieńczenia
 void Player::UpdateStamina(float dt)
 {
-    sinceSpend_ += dt;
+    sinceSpend_ += dt * staminaPace;
     if (blocking_) {
         if (exhausted_ || blockHoldDrain <= 0.0f) return;
         stamina_ -= blockHoldDrain * dt;
@@ -954,7 +968,7 @@ void Player::UpdateStamina(float dt)
     exhausted_ = false;
     const float level = maxStamina > 0.0f ? stamina_ / maxStamina : 1.0f;
     const float boost = level < 1.0f / 3.0f ? staminaRegenLow : level < 2.0f / 3.0f ? staminaRegenMid : 1.0f;
-    stamina_ = std::fmin(maxStamina, stamina_ + staminaRegen * boost * dt);
+    stamina_ = std::fmin(maxStamina, stamina_ + staminaRegen * boost * staminaPace * dt);
 }
 
 int Player::AttackFamily() const
@@ -994,7 +1008,7 @@ int Player::ThreatSide() const
 
 bool Player::TestHit(Vector3 p, float r, bool ignoreDodge) const
 {
-    if (!alive_ || appear_ > 0.0f || (IsEvading() && !ignoreDodge)) return false;  // unik / wyłanianie = nietykalność
+    if (!alive_ || downed_ || appear_ > 0.0f || (IsEvading() && !ignoreDodge)) return false;  // unik / wyłanianie = nietykalność
     const float dx = p.x - position_.x, dz = p.z - position_.z;
     const float y = p.y - position_.y;
     if (y < hitHeightMin - r || y > hitHeightMax + r) return false;
@@ -1003,7 +1017,7 @@ bool Player::TestHit(Vector3 p, float r, bool ignoreDodge) const
 
 Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakChance, float damage, bool heavy)
 {
-    if (!alive_) return HitResult::None;
+    if (!alive_ || downed_) return HitResult::None;
     Vector3 toAttacker = {attackerPos.x - position_.x, 0.0f, attackerPos.z - position_.z};
     const float d = Vector3Length(toAttacker);
     if (d > 0.001f) toAttacker = Vector3Scale(toAttacker, 1.0f / d);
@@ -1049,12 +1063,41 @@ Player::HitResult Player::ReceiveHit(Vector3 attackerPos, int side, float breakC
     comboQueued_ = false;
     velocity_.x -= toAttacker.x * 3.0f;  // odrzut
     velocity_.z -= toAttacker.z * 3.0f;
-    if (hp_ <= 0.001f) {  // ułamkowe obrażenia: bez resztek z zaokrągleń
-        Die();
-        return HitResult::Killed;
-    }
+    if (hp_ <= 0.001f) return Fall();  // ułamkowe obrażenia: bez resztek z zaokrągleń
     stun_ = guardBroken ? guardBreakStun : hitStun;
     return guardBroken ? HitResult::GuardBroken : pierced ? HitResult::Pierced : HitResult::Damaged;
+}
+
+Player::HitResult Player::Fall()
+{
+    if (lastBreath) {
+        hp_ = stun_ = 0.0f;
+        downed_ = true;
+        attacking_ = comboQueued_ = blocking_ = false;
+        throwTime_ = shoveTime_ = -1.0f;
+        return HitResult::Damaged;
+    }
+    Die();
+    return HitResult::Killed;
+}
+
+bool Player::Shock(const ShockRules& rules)
+{
+    if (!IsTargetable() || shock_ > 0.0f || shockRest_ > 0.0f) return false;
+    StopDodge();
+    rolling_ = false;
+    attacking_ = comboQueued_ = nextWaits_ = blocking_ = false;
+    healTime_ = throwTime_ = shoveTime_ = -1.0f;
+    attackBuffer_ = dodgeBuffer_ = 0.0f;
+    Exhaust();
+    shock_ = shockTime_ = Lerp(rules.timeMin, std::fmax(rules.timeMin, rules.timeMax), (float)GetRandomValue(0, 10000) / 10000.0f);
+    shockRest_ = rules.rest;
+    return true;
+}
+
+bool Player::TryShock(Player& target, const ShockRules& rules) const
+{
+    return (float)GetRandomValue(0, 9999) < ShockChance() * 100.0f && target.Shock(rules);
 }
 
 void Player::Die()
@@ -1064,6 +1107,7 @@ void Player::Die()
     deathTime_ = 0.0f;
     blocking_ = false;
     jumping_ = dodging_ = rolling_ = false;
+    shock_ = 0.0f;
 }
 
 Player::HitResult Player::ReceiveShot(Vector3 attackerPos, float damage, float stun)
@@ -1085,15 +1129,14 @@ Player::HitResult Player::ReceiveShot(Vector3 attackerPos, float damage, float s
     }
     if (hp_ <= 0.001f) {
         attacking_ = comboQueued_ = false;
-        Die();
-        return HitResult::Killed;
+        return Fall();
     }
     return HitResult::Damaged;
 }
 
 Player::HitResult Player::ReceiveKick(Vector3 attackerPos, float push, float damage)
 {
-    if (!alive_) return HitResult::None;
+    if (!alive_ || downed_) return HitResult::None;
     Vector3 away = {position_.x - attackerPos.x, 0.0f, position_.z - attackerPos.z};
     const float d = Vector3Length(away);
     away = d > 0.001f ? Vector3Scale(away, 1.0f / d) : Vector3Negate(Forward());
@@ -1114,10 +1157,9 @@ Player::HitResult Player::ReceiveKick(Vector3 attackerPos, float push, float dam
     blocking_ = false;
     const bool killed = hp_ <= 0.001f;
     if (killed) {
-        Die();
         velocity_.x = away.x * 3.0f;
         velocity_.z = away.z * 3.0f;
-        return HitResult::Killed;
+        return Fall();
     }
     // prędkość gaśnie wykładniczo (przyspieszenie), więc droga = prędkość / przyspieszenie
     const float v = push * std::fmax(grounded_ ? acceleration : acceleration * 0.3f, 1.0f);
@@ -1198,7 +1240,8 @@ void Player::Respawn(Vector3 position, float yaw)
     appear_ = appearTime;
     if (appearTime > 0.0f) soundEvents_ |= SndAppear;
     stun_ = recoil_ = dodgeBuffer_ = cutFade_ = flash_ = dazeW_ = 0.0f;
-    dazed_ = poise_ = false;
+    dazed_ = poise_ = downed_ = false;
+    shock_ = shockRest_ = shockW_ = 0.0f;
     attacking_ = jumping_ = dodging_ = rolling_ = blocking_ = false;
     throwTime_ = shoveTime_ = healTime_ = -1.0f;
     throwW_ = shoveW_ = healW_ = 0.0f;
@@ -1821,9 +1864,22 @@ bool Player::StartThrow(const RangedRules& rules, bool again)
     if (bodyBone_ < 0 || armBones_[1][2] < 0 || axeBone_ < 0 || stamina_ < rules.throwCost) return false;
     Spend(rules.throwCost);
     throwWindup_ = std::fmax(rules.throwWindup, 0.1f);
+    casting_ = false;
     throwAgain_ = again && IsThrowing();
     throwTime_ = 0.0f;
     if (!again) soundEvents_ |= SndThrowReady;
+    return true;
+}
+
+bool Player::StartCast(float windup, bool again, bool quiet)
+{
+    const unsigned before = soundEvents_;
+    RangedRules rules;
+    rules.throwWindup = windup;
+    rules.throwCost = 0.0f;
+    if (!StartThrow(rules, again)) return false;
+    if (quiet) soundEvents_ = before;
+    casting_ = true;
     return true;
 }
 
@@ -1836,7 +1892,7 @@ void Player::UpdateThrow(float dt)
     throwTime_ += dt;
     if (prev < throwWindup_ && throwTime_ >= throwWindup_) {
         threw_ = true;
-        soundEvents_ |= SndThrow;
+        if (!casting_) soundEvents_ |= SndThrow;
     }
     if (throwTime_ >= throwWindup_ + kThrowFollow) throwTime_ = -1.0f;
 }
@@ -1846,12 +1902,13 @@ void Player::ApplyThrowPose(float dt)
 {
     throwW_ = Approach(throwW_, IsThrowing() ? 1.0f : 0.0f, dt / 0.15f);
     if (throwW_ <= 0.0f || bodyBone_ < 0 || axeBone_ < 0) return;
-    for (int b : armBones_[1]) if (b < 0) return;
+    for (int b : armBones_[casting_ ? 0 : 1]) if (b < 0) return;
     // 0 = ręka z tyłu, 1 = wyciągnięta w przód (butelka wylatuje w połowie), po rzucie opada
     constexpr float kSnap = 0.12f;
     float k = IsThrowing() ? Smooth((throwTime_ - throwWindup_ + kSnap * 0.5f) / kSnap) : 1.0f;
     if (IsThrowing() && throwAgain_) k = std::fmax(k, 1.0f - Smooth(throwTime_ / (throwWindup_ * 0.6f)));  // z wyprostu wraca nad bark
     const float w = Smooth(throwW_);
+    if (casting_) { ApplyCastPose(k, w); return; }
     RotateTorso(QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, Lerp(0.6f, -0.45f, k) * w));
 
     tmp_ = pose_;
@@ -1869,6 +1926,28 @@ void Player::ApplyThrowPose(float dt)
     BlendPoseMasked(pose_, tmp_, w, mask);
 }
 
+// Piorun: broń nad głowę, potem szybko prosto w cel. Lewa ręka zostaje, jak była
+void Player::ApplyCastPose(float k, float w)
+{
+    RotateTorso(QuaternionMultiply(QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, Lerp(-0.35f, 0.4f, k) * w),
+                                   QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, Lerp(-0.15f, 0.15f, k) * w)));
+    tmp_ = pose_;
+    lib_.ToGlobal(tmp_, global_);
+    const Transform* bind = model_.skeleton.bindPose;
+    const Quaternion torso = QuaternionMultiply(global_[bodyBone_].rotation, QuaternionInvert(bind[bodyBone_].rotation));
+    const Vector3 raised = {-0.7f, 1.9f, 0.4f}, front = {0.1f, 0.35f, 2.6f};
+    const Vector3 reach = Vector3Lerp(raised, front, k);
+    const Quaternion palm = ReachArm(armBones_[0], Vector3Add(global_[armBones_[0][0]].translation, Vector3RotateByQuaternion(reach, torso)),
+                                     Vector3RotateByQuaternion({-1.0f, -0.5f, -0.2f}, torso));
+    const float a = Lerp(100.0f, 5.0f, k) * DEG2RAD;  // kąt broni od poziomu
+    const Quaternion rot = MakeHold({}, {0.0f, std::sin(a), std::cos(a)}, {0.0f, -std::cos(a), std::sin(a)}, 0.0f, 0.0f).rot;
+    tmp_[axeBone_].rotation = QuaternionMultiply(QuaternionInvert(palm), QuaternionMultiply(rot, gripRot_));
+    std::vector<float> mask(pose_.size(), 0.0f);
+    for (int b : armBones_[0]) mask[b] = 1.0f;
+    mask[axeBone_] = 1.0f;
+    BlendPoseMasked(pose_, tmp_, w, mask);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Ataki bossów
 // ---------------------------------------------------------------------------------------------
@@ -1882,6 +1961,24 @@ bool Player::StartChop(float speed, float damage)
     strikeSpeed_ = std::fmax(speed, 0.1f);
     strikeDamage_ = damage;
     return true;
+}
+
+bool Player::StartSlash(bool fromLeft, float speed, float damage, float dash)
+{
+    if (!StartChop(speed, damage)) return false;
+    StartAttack(FirstStrike(fromLeft ? AtkRight1 : AtkLeft1));  // AtkLeft1 idzie z prawej strony w lewo
+    strikeSpeed_ = std::fmax(speed, 0.1f);
+    strikeDamage_ = damage;
+    dashMax_ = std::fmax(dash, 0.0f);
+    return true;
+}
+
+void Player::AimDash(Vector3 target)
+{
+    if (!attacking_ || dashMax_ <= 0.0f || atkTime_ > kDashStart) return;
+    const Vector3 to = {target.x - position_.x, 0.0f, target.z - position_.z};
+    dashLength_ = Clamp(Vector3Length(to) - kDashShort, 0.0f, dashMax_);
+    if (Vector3Length(to) > 0.1f) dashYaw_ = std::atan2(to.x, to.z);
 }
 
 bool Player::StartSpin(const BossRules& rules, float seconds)
@@ -2110,7 +2207,8 @@ void Player::SampleSpecial()
 // Każde ogłuszenie od dazeFrom w górę, skądkolwiek przyszło. Trwa do końca ogłuszenia, także gdy cios je skróci
 void Player::UpdateDaze(float dt)
 {
-    if (stun_ > 0.0f && stun_ >= dazeFrom) {
+    if (shock_ > 0.0f) dazed_ = false;  // porażony drga, a nie się kiwa
+    else if (stun_ > 0.0f && stun_ >= dazeFrom) {
         if (!dazed_ && dazeW_ <= 0.0f) dazeTime_ = 0.0f;
         dazed_ = true;
     }
@@ -2128,15 +2226,46 @@ void Player::ApplyDazePose()
                                    QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, a * (0.4f + 0.6f * std::cos(t)))));
 }
 
+// Sztywne ręce i cała góra ciała drżą, co klatkę trochę inaczej
+void Player::ApplyShockPose(float dt)
+{
+    shockW_ = Approach(shockW_, IsShocked() ? 1.0f : 0.0f, dt / 0.1f);
+    shockClock_ += dt;
+    if (shockW_ <= 0.0f || bodyBone_ < 0 || axeBone_ < 0) return;
+    const float w = Smooth(shockW_), t = shockClock_;
+    const float x = std::sin(t * 71.0f) + 0.6f * std::sin(t * 113.0f + 1.0f), y = std::sin(t * 83.0f + 2.0f) + 0.6f * std::sin(t * 47.0f);
+    RotateTorso(QuaternionMultiply(QuaternionFromAxisAngle({0.0f, 0.0f, 1.0f}, 0.045f * x * w),
+                                   QuaternionFromAxisAngle({1.0f, 0.0f, 0.0f}, (-0.12f + 0.045f * y) * w)));
+    for (const auto& arm : armBones_) for (int b : arm) if (b < 0) return;
+    tmp_ = pose_;
+    lib_.ToGlobal(tmp_, global_);
+    std::vector<float> mask(pose_.size(), 0.0f);
+    for (int s = 0; s < 2; ++s) {
+        const float side = s == 0 ? -1.0f : 1.0f;
+        const Vector3 reach = {side * (1.15f + 0.12f * y), -1.25f + 0.16f * x * side, 0.75f + 0.12f * y};
+        ReachArm(armBones_[s], Vector3Add(global_[armBones_[s][0]].translation, reach), {side, -0.2f, -0.6f});
+        for (int b : armBones_[s]) mask[b] = 1.0f;
+    }
+    BlendPoseMasked(pose_, tmp_, w, mask);
+}
+
+Vector3 Player::BodyPointWorld(Vector3 point) const
+{
+    if (bodyBone_ < 0 || global_.empty()) return Vector3Transform(point, WorldMatrix());
+    const Transform& bind = model_.skeleton.bindPose[bodyBone_];
+    const Transform& now = global_[bodyBone_];
+    const Quaternion turn = QuaternionMultiply(now.rotation, QuaternionInvert(bind.rotation));
+    return Vector3Transform(Vector3Add(now.translation, Vector3RotateByQuaternion(Vector3Subtract(point, bind.translation), turn)), WorldMatrix());
+}
+
 void Player::DrawDazeStars() const
 {
     if (dazeW_ <= 0.0f || !alive_ || bodyBone_ < 0) return;
     const Transform& bind = model_.skeleton.bindPose[bodyBone_];
     const Transform& now = global_[bodyBone_];
     const Quaternion turn = QuaternionMultiply(now.rotation, QuaternionInvert(bind.rotation));
-    const Vector3 at = Vector3Add(now.translation, Vector3RotateByQuaternion(Vector3Subtract(crown_, bind.translation), turn));
     const Vector3 up = Vector3RotateByQuaternion(Vector3RotateByQuaternion({0.0f, 1.0f, 0.0f}, turn), QuaternionFromAxisAngle({0.0f, 1.0f, 0.0f}, yaw_));
-    dazestars::Draw(Vector3Transform(at, WorldMatrix()), up, crownRadius_ * modelScale, dazeTime_, Smooth(dazeW_));
+    dazestars::Draw(BodyPointWorld(crown_), up, crownRadius_ * modelScale, dazeTime_, Smooth(dazeW_));
 }
 
 void Player::BuildPose(float dt)
@@ -2251,6 +2380,7 @@ void Player::BuildPose(float dt)
     ApplyShovePose(dt);
     ApplyHealPose(dt);
     ApplyDazePose();
+    ApplyShockPose(dt);
     if (cutFade_ > 0.0f && cutPose_.size() == pose_.size()) {
         cutFade_ = std::fmax(0.0f, cutFade_ - dt);
         BlendPose(pose_, cutPose_, cutFade_ / cutTime_);
@@ -2282,6 +2412,11 @@ void Player::Update(const InputState& rawIn, const ThirdPersonCamera& cam, float
     flash_ = std::fmax(0.0f, flash_ - dt);
     UpdateDaze(dt);
     stun_ = std::fmax(0.0f, stun_ - dt);
+    if (shock_ > 0.0f) {  // porażenie trwa swoje, trafienie go nie skraca
+        shock_ = std::fmax(0.0f, shock_ - dt);
+        stun_ = std::fmax(stun_, shock_);
+        sinceSpend_ = 0.0f;
+    } else shockRest_ = std::fmax(0.0f, shockRest_ - dt);
     recoil_ = std::fmax(0.0f, recoil_ - dt);
     appear_ = std::fmax(0.0f, appear_ - dt);
 
@@ -2410,5 +2545,16 @@ void Player::Draw() const
         a.transform = MatrixMultiply(weaponXf_, tilt);
         DrawModelEx(a, pos, {0.0f, 1.0f, 0.0f}, yaw_ * RAD2DEG, s, WHITE);
     }
+    if (gear_ && bodyBone_ >= 0) {
+        const Transform& bind = model_.skeleton.bindPose[bodyBone_];
+        const Transform& now = global_[bodyBone_];
+        const Quaternion turn = QuaternionMultiply(now.rotation, QuaternionInvert(bind.rotation));
+        Model g = *gear_;
+        g.transform = MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixTranslate(-bind.translation.x, -bind.translation.y, -bind.translation.z), QuaternionToMatrix(turn)),
+                                                    MatrixTranslate(now.translation.x, now.translation.y, now.translation.z)), tilt);
+        DrawModelEx(g, pos, {0.0f, 1.0f, 0.0f}, yaw_ * RAD2DEG, s, c);
+    }
     DrawDazeStars();
+    if (IsShocked()) shockarcs::Around(DrawPosition(), hitRadius * 0.85f, hitHeightMax * 1.05f, shockClock_, 7, 0.011f);
+    if (alive_ && appear_ <= 0.0f && ShockChance() > 0.0f) shockarcs::Sparks(AxeHeadWorld(), 0.22f, shockClock_, 4, 0.009f);
 }

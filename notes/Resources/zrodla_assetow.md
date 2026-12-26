@@ -172,6 +172,7 @@ Dopisuj tu każdy asset, który trafi do `assets`. Z tej tabeli powstaną napisy
 | `szklo_*` | 75 CC0 breaking / falling / hit sfx | rubberduck | [strona](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | CC0 | przycięto, mono, wyrównano głośność | 24.12.2026 |
 | `apteczka` | własny, wyliczony skryptem | Claude (`claude_workdir\tools\zrob_dzwiek_apteczka.py`) | – | bez ograniczeń | – | 25.12.2026 |
 | `strzykawka` | własny, wyliczony skryptem | Claude (`claude_workdir\tools\zrob_dzwiek_strzykawka.py`) | – | bez ograniczeń | – | 25.12.2026 |
+| `piorun_*`, `pole_porazenia`, `porazenie`, `torba`, `boss_faza` | własne, wyliczone skryptem | Claude (`claude_workdir\tools\zrob_dzwiek_prad.py`) | – | bez ograniczeń | – | 26.12.2026 |
 
 Wszystkie pliki leżą w `assets/dzwieki`. Licencję CC0 każdej paczki sprawdzono na jej stronie w dniu pobrania. Podawanie autorów nie jest wymagane, ale StarNinjas i Kenney o nie proszą, więc warto ich dopisać do napisów końcowych.
 

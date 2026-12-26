@@ -41,7 +41,7 @@ void SetValue(Weapon& w, const std::string& key, std::string val, int lineNo)
     struct Number { const char* key; float* value; };
     const Number numbers[] = {{"obrazenia", &w.damage}, {"szybkosc", &w.speed}, {"zasieg", &w.reach},
                               {"stamina", &w.stamina}, {"skala", &w.scale}, {"skupienie", &w.focus},
-                              {"dwurecz", &w.twoHandsOnly}, {"seria", &w.automatic}, {"kule", &w.pellets},
+                              {"dwurecz", &w.twoHandsOnly}, {"porazenie", &w.shock}, {"tylko_przeciwnik", &w.enemyOnly}, {"seria", &w.automatic}, {"kule", &w.pellets},
                               {"przerwa", &w.shotPause}, {"zasieg_strzalu", &w.shotRange}, {"ogluszenie", &w.shotStun},
                               {"magazynek", &w.magazine}, {"naboje", &w.ammo}, {"przeladowanie", &w.reloadTime}, {"po_jednym", &w.singleRounds}};
     for (const Number& n : numbers) {
@@ -51,7 +51,7 @@ void SetValue(Weapon& w, const std::string& key, std::string val, int lineNo)
         const float v = std::strtof(val.c_str(), &end);
         // zero w szybkości zatrzymałoby cios na zawsze, więc przyjmujemy tylko sensowne liczby
         const bool ok = end != val.c_str() && (v > 0.0f || (v == 0.0f && (n.value == &w.damage || n.value == &w.stamina || n.value == &w.shotStun ||
-                                                                             n.value == &w.twoHandsOnly || n.value == &w.automatic ||
+                                                                             n.value == &w.twoHandsOnly || n.value == &w.shock || n.value == &w.enemyOnly || n.value == &w.automatic ||
                                                                              n.value == &w.magazine || n.value == &w.ammo || n.value == &w.singleRounds)));
         if (ok) *n.value = v;
         else TraceLog(LOG_WARNING, "BRONIE: linia %d: zla wartosc '%s'", lineNo, val.c_str());
@@ -156,6 +156,11 @@ const Weapon* WeaponList::Find(const std::string& id) const
 
 const Weapon* WeaponList::Next(const Weapon* current) const
 {
-    for (int i = 0; i < Count(); ++i) if (list_[i].get() == current) return Get((i + 1) % Count());
-    return Get(0);
+    int at = Count() - 1;
+    for (int i = 0; i < Count(); ++i) if (list_[i].get() == current) at = i;
+    for (int i = 1; i <= Count(); ++i) {
+        const Weapon* w = Get((at + i) % Count());
+        if (w->enemyOnly <= 0.0f) return w;
+    }
+    return nullptr;
 }

@@ -48,6 +48,7 @@ void WeaponWheel::Build(const WeaponList& weapons, ToonShader& toon)
     Unload();
     for (int i = 0; i < weapons.Count(); ++i) {
         const Weapon* w = weapons.Get(i);
+        if (w->enemyOnly > 0.0f) continue;
         (w->firearm ? guns_ : melee_).items.push_back({w, RenderIcon(*w, toon)});
     }
 }

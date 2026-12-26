@@ -355,6 +355,24 @@ bool GameMap::Detour(Vector3 from, Vector3 to, Vector3& waypoint) const
         if (c.Body() && Hit(c, a, b, grow, t) && t < best) { best = t; wall = &c; }
     if (!wall) return false;
 
+    // walec (hałda, słup): po stycznej i dalej łukiem, krótszą stroną, a gdy coś tam stoi, drugą
+    if (wall->round) {
+        const float r = wall->half.x + BODY_RADIUS + 0.15f, step = 25.0f * DEG2RAD;
+        const Vector2 me = Sub(a, wall->c), goal = Sub(b, wall->c);
+        const float side = me.x * goal.y - me.y * goal.x >= 0.0f ? 1.0f : -1.0f;
+        const float turn = std::acos(std::fmin(1.0f, r / std::fmax(Len(me), 0.01f))) + step;
+        for (float s : {side, -side}) {
+            const float angle = std::atan2(me.y, me.x) + s * turn;
+            const Vector2 p = Add(wall->c, Mul({std::cos(angle), std::sin(angle)}, r / std::cos(step)));
+            bool blocked = false;
+            for (const Collider& c : colliders_)
+                if (&c != wall && c.Body() && Hit(c, a, p, grow, t)) { blocked = true; break; }
+            if (blocked) continue;
+            waypoint = {p.x, 0.0f, p.y};
+            return true;
+        }
+    }
+
     // najkrótsza droga przez któryś narożnik przeszkody, do którego da się dojść prosto
     const float hx = wall->half.x + BODY_RADIUS + 0.15f;
     const float hy = (wall->round ? wall->half.x : wall->half.y) + BODY_RADIUS + 0.15f;
